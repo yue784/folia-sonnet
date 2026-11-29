@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { nativePluginIfAvailable } from '../platform/nativePlugins';
 
 // src/hooks/useBackgroundRenderPause.ts
 //
@@ -26,18 +27,9 @@ type NativeBackgroundPlugin = {
     ) => Promise<BackgroundListenerHandle> | BackgroundListenerHandle;
 };
 
-const getPlugin = (): NativeBackgroundPlugin | null => {
-    if (typeof window === 'undefined') return null;
-    const capacitor = (window as unknown as {
-        Capacitor?: {
-            getPlatform?: () => string;
-            Plugins?: { FoliaNative?: NativeBackgroundPlugin };
-        };
-    }).Capacitor;
-    if (capacitor?.getPlatform?.() !== 'android') return null;
-    const plugin = capacitor.Plugins?.FoliaNative;
-    return plugin && typeof plugin.addListener === 'function' ? plugin : null;
-};
+const getPlugin = (): NativeBackgroundPlugin | null => (
+    typeof window === 'undefined' ? null : nativePluginIfAvailable<NativeBackgroundPlugin>('FoliaNative')
+);
 
 export const useBackgroundRenderPause = (): void => {
     useEffect(() => {

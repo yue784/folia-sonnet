@@ -1,4 +1,5 @@
 import { OnlineProviderError } from '../../types/onlineMusic';
+import { nativePluginIfAvailable } from '../../platform/nativePlugins';
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import { sha256Hex } from '../../utils/sha256';
 import { isNativeHttpAvailable, nativeHttpRequest, removeNativeCookie, setNativeCookie } from '../../platform/foliaNative';
@@ -210,7 +211,7 @@ export const feiniuAuthCookie = (): string => (
  */
 export const syncFeiniuGatewayCredentials = (): void => {
     if (typeof window === 'undefined') return;
-    const plugin = (window as any).Capacitor?.Plugins?.FoliaNative;
+    const plugin = nativePluginIfAvailable<{ setGatewayCredentials?: (o: Record<string, unknown>) => Promise<unknown> }>('FoliaNative');
     if (!plugin?.setGatewayCredentials) return;
     void plugin.setGatewayCredentials({
         provider: 'feiniu',

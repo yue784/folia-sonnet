@@ -1,4 +1,5 @@
 import React from 'react';
+import { nativePluginIfAvailable } from '../platform/nativePlugins';
 import { isCapacitorAndroid } from '../platform/runtime';
 import { foliaPlayback as FoliaPlayback, type PlaybackSnapshot } from '../platform/foliaPlayback';
 import type { SongResult } from '../types';
@@ -268,7 +269,7 @@ export const useCapacitorPlaybackBridge = ({
     if (!enabled) return;
     const push = () => {
       if (typeof window === 'undefined') return;
-      const plugin = (window as any).Capacitor?.Plugins?.FoliaNative;
+      const plugin = nativePluginIfAvailable<{ setGatewayCredentials?: (o: { provider: string; userId?: string }) => Promise<unknown> }>('FoliaNative');
       if (!plugin?.setGatewayCredentials) return;
       const account = useOnlineProviderAccountStore.getState().accounts['netease'];
       const uid = account?.user?.id;

@@ -12,18 +12,14 @@
 // 临时给自己的会话开一台机器，拿不到任何跨次的权限，也换不走别人的凭据。
 
 import { Capacitor } from '@capacitor/core';
+import { nativePluginIfAvailable } from '../platform/nativePlugins';
 
 /** 原生 FoliaNativeAccess 的注册方法名（插件上是同一批 @PluginMethod 之一）。 */
 type SelfHostedRegistrar = {
   registerSelfHostedService: (options: { url: string }) => Promise<{ ok?: boolean; host?: string }>;
 };
 
-const getPlugin = (): SelfHostedRegistrar | null => {
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return null;
-  const capacitor = (window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } }).Capacitor;
-  const plugin = capacitor?.Plugins?.FoliaNative as SelfHostedRegistrar | undefined;
-  return plugin && typeof plugin.registerSelfHostedService === 'function' ? plugin : null;
-};
+const getPlugin = (): SelfHostedRegistrar | null => nativePluginIfAvailable<SelfHostedRegistrar>('FoliaNative');
 
 /**
  * 报一个用户刚填进表单的自建服务地址。

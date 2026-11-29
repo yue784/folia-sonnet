@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { nativePluginIfAvailable } from '../platform/nativePlugins';
 import { readNativeSettings, writeNativeSettings } from '../services/nativeSettingsBridge';
 
 // src/stores/useAndroidPlaybackOrientationStore.ts
@@ -49,9 +50,9 @@ export const useAndroidPlaybackOrientationStore = create<AndroidPlaybackOrientat
 }));
 
 /**
- * 插件还没挂上时的重试间隔（毫秒，逐次叠加）。冷启动头几秒 `Capacitor.Plugins` 里
- * 可能还没有 FoliaNative，一次没拿到就放弃，那一次「我在播放页」就永久丢了 ——
- * Activity 会一直停在旧方向上（典型表现：从播放页切走后回来，主界面也是横的）。
+ * 上报失败时的重试间隔（毫秒，逐次叠加）。插件存在性现在由 nativePluginIfAvailable 问原生清单，
+ * 不再取决于加载顺序；这个循环留给「老版本 APK 上方法还不在」那一类瞬时失败 ——
+ * 一次没送到就放弃，那一次「我在播放页」就永久丢了，Activity 会一直停在旧方向上。
  */
 const PLUGIN_RETRY_DELAYS_MS = [0, 300, 800, 1500, 2500];
 
@@ -61,18 +62,15 @@ const PLUGIN_RETRY_DELAYS_MS = [0, 300, 800, 1500, 2500];
  */
 export const refreshNativeOrientation = async (playerVisible: boolean): Promise<void> => {
     if (typeof window === 'undefined') return;
-    const g = window as unknown as {
-        Capacitor?: { getPlatform?: () => string; Plugins?: Record<string, unknown> };
-    };
     for (const delay of PLUGIN_RETRY_DELAYS_MS) {
         if (delay > 0) {
             await new Promise<void>((resolve) => {
                 setTimeout(resolve, delay);
             });
         }
-        const plugin = g.Capacitor?.Plugins?.FoliaNative as
-            | { setPlayerVisible?: (o: { visible: boolean }) => Promise<unknown> }
-            | undefined;
+        const plugin = nativePluginIfAvailable<{
+            setPlayerVisible?: (o: { visible: boolean }) => Promise<unknown>;
+        }>('FoliaNative');
         if (!plugin?.setPlayerVisible) continue;
         try {
             await plugin.setPlayerVisible({ visible: playerVisible });

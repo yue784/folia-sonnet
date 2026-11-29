@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { nativePluginIfAvailable } from '../platform/nativePlugins';
 import { markNativeBackKey } from '../utils/keyboardTargets';
 
 // src/hooks/useNativeBackButton.ts
@@ -23,18 +24,9 @@ type NativeBackPlugin = {
     exitApp?: () => Promise<unknown>;
 };
 
-const getPlugin = (): NativeBackPlugin | null => {
-    if (typeof window === 'undefined') return null;
-    const capacitor = (window as unknown as {
-        Capacitor?: {
-            getPlatform?: () => string;
-            Plugins?: { FoliaNative?: NativeBackPlugin };
-        };
-    }).Capacitor;
-    if (capacitor?.getPlatform?.() !== 'android') return null;
-    const plugin = capacitor.Plugins?.FoliaNative;
-    return plugin && typeof plugin.addListener === 'function' ? plugin : null;
-};
+const getPlugin = (): NativeBackPlugin | null => (
+    typeof window === 'undefined' ? null : nativePluginIfAvailable<NativeBackPlugin>('FoliaNative')
+);
 
 export const useNativeBackButton = (): void => {
     useEffect(() => {

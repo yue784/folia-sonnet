@@ -1,4 +1,5 @@
 import { getStoredString, setStoredString } from '../../stores/storagePrimitives';
+import { nativePluginIfAvailable } from '../../platform/nativePlugins';
 import {
     deleteNativeMediaCache,
     hasNativeMediaCache,
@@ -250,16 +251,14 @@ const writeMediaFromUrl = async (cacheKey: string, url: string, limitBytes: numb
  */
 const cacheFromUrl = async (cacheKey: string, url: string, limitBytes: number): Promise<boolean> => {
     if (typeof window === 'undefined') return false;
-    const plugin = (window as unknown as {
-        Capacitor?: { Plugins?: Record<string, unknown> };
-    }).Capacitor?.Plugins?.FoliaNative as {
+    const plugin = nativePluginIfAvailable<{
         cacheAudioFromUrl?: (options: {
             cacheKey: string;
             url: string;
             limitBytes?: number;
             minDurationMs?: number;
         }) => Promise<{ stored?: number }>;
-    } | undefined;
+    }>('FoliaNative');
     if (!plugin || typeof plugin.cacheAudioFromUrl !== 'function') return false;
     try {
         /*

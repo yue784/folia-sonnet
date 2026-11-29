@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { nativePluginIfAvailable } from '../platform/nativePlugins';
 import { isCapacitorAndroid } from '../platform/runtime';
 import { setLyricsState } from '../stores/usePlaybackStore';
 import type { Line, LyricData } from '../types';
@@ -93,18 +94,13 @@ export const useNativeLyricsSubscription = (currentSongKey: string | null): void
         let unsubscribe: { remove: () => Promise<void> | void } | null = null;
 
         const subscribe = async (): Promise<void> => {
-            const g = window as unknown as {
-                Capacitor?: { Plugins?: Record<string, unknown> };
-            };
-            const plugin = g.Capacitor?.Plugins?.FoliaPlayback as
-                | {
-                      getQueueState?: () => Promise<{ songKey?: string; lyrics?: NativeLyricsPayload }>;
-                      addListener?: (
-                          name: string,
-                          cb: (payload: NativeLyricsPayload) => void,
-                      ) => Promise<{ remove: () => Promise<void> | void }>;
-                  }
-                | undefined;
+            const plugin = nativePluginIfAvailable<{
+                getQueueState?: () => Promise<{ songKey?: string; lyrics?: NativeLyricsPayload }>;
+                addListener?: (
+                    name: string,
+                    cb: (payload: NativeLyricsPayload) => void,
+                ) => Promise<{ remove: () => Promise<void> | void }>;
+            }>('FoliaPlayback');
             if (!plugin?.addListener) return;
             // Capacitor 的 addListener 返回**句柄对象** `{ remove }`，不是函数：
             // 以前把它当函数在 effect 的清理里调，TypeError 直接把渲染打掉（黑屏）。

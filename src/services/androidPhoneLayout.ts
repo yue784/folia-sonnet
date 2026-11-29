@@ -1,4 +1,5 @@
 import { setSafeAreaBypass } from './phoneInsets';
+import { nativePluginIfAvailable } from '../platform/nativePlugins';
 import { getStoredString, removeStoredKey, setStoredString } from '../stores/storagePrimitives';
 import { setSystemBarsAlwaysHidden } from '../platform/foliaNative';
 
@@ -232,19 +233,12 @@ export const syncAndroidPhoneFitNative = (
     orientation: AndroidPhoneFitOrientation,
 ): void => {
     if (typeof window === 'undefined') return;
-    const plugin = (window as unknown as {
-        Capacitor?: {
-            getPlatform?: () => string;
-            Plugins?: {
-                FoliaNative?: {
-                    setPhoneFitLayout?: (options: {
-                        enabled: boolean;
-                        orientation: AndroidPhoneFitOrientation;
-                    }) => Promise<unknown>;
-                };
-            };
-        };
-    }).Capacitor?.Plugins?.FoliaNative;
+    const plugin = nativePluginIfAvailable<{
+        setPhoneFitLayout?: (options: {
+            enabled: boolean;
+            orientation: AndroidPhoneFitOrientation;
+        }) => Promise<unknown>;
+    }>('FoliaNative');
     if (typeof plugin?.setPhoneFitLayout !== 'function') return;
     void plugin.setPhoneFitLayout({ enabled, orientation }).catch(() => undefined);
 };

@@ -1,4 +1,5 @@
 import md5 from 'blueimp-md5';
+import { nativePluginIfAvailable } from '../../../platform/nativePlugins';
 import { OnlineProviderError } from '../../../types/onlineMusic';
 import { readProviderSessionValue, removeProviderSessionValue, writeProviderSessionValue } from '../providerStorage';
 import { isFoliaExtensionBridgeConfigured, requestFoliaExtension } from '../../foliaExtensionBridge';
@@ -605,7 +606,7 @@ export const getKugouTransportAvailability = () => {
  */
 export const syncKugouGatewayCredentials = (): void => {
     if (typeof window === 'undefined') return;
-    const plugin = (window as any).Capacitor?.Plugins?.FoliaNative;
+    const plugin = nativePluginIfAvailable<{ setGatewayCredentials?: (o: Record<string, unknown>) => Promise<unknown> }>('FoliaNative');
     if (!plugin?.setGatewayCredentials) return;
     void plugin.setGatewayCredentials({
         provider: 'kugou',

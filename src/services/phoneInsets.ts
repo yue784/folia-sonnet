@@ -17,6 +17,7 @@
 // `env()` 兜底 —— 桌面端与 iOS 照旧走 env()，安卓用原生这份真值。
 
 import { isAndroidNativeRuntime } from './nativeLocalMusic';
+import { nativePluginIfAvailable } from '../platform/nativePlugins';
 
 export type PhoneInsets = {
     top: number;
@@ -173,8 +174,7 @@ type PhoneInsetsPlugin = {
 };
 
 const getPlugin = (): PhoneInsetsPlugin | null => (
-    (window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } })
-        .Capacitor?.Plugins?.FoliaNative as PhoneInsetsPlugin | null ?? null
+    typeof window === 'undefined' ? null : nativePluginIfAvailable<PhoneInsetsPlugin>('FoliaNative')
 );
 
 let started = false;

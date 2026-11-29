@@ -1,4 +1,5 @@
 import { isCapacitorAndroid } from '../platform/runtime';
+import { nativePluginIfAvailable } from '../platform/nativePlugins';
 import { writeNativeSettings } from './nativeSettingsBridge';
 import { usePlaybackStore } from '../stores/usePlaybackStore';
 import { getPlaybackSongKey } from '../utils/appPlaybackGuards';
@@ -112,9 +113,9 @@ export const readBackgroundTheme = async (title: string, lyricText: string): Pro
     if (!isCapacitorAndroid() || !activeConfig?.enabled) return null;
     const song = usePlaybackStore.getState().currentSong;
     if (!song || song.name !== title) return null;
-    const plugin = (window as unknown as { Capacitor?: { Plugins?: { FoliaNative?: {
+    const plugin = nativePluginIfAvailable<{
         getBackgroundThemeResult?: (input: { songKey: string; policy: string; lyricText: string }) => Promise<{ payload?: unknown; source?: string }>;
-    } } } }).Capacitor?.Plugins?.FoliaNative;
+    }>('FoliaNative');
     if (!plugin?.getBackgroundThemeResult) return null;
     try {
         const songKey = getPlaybackSongKey(song);

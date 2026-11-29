@@ -6,6 +6,7 @@
 // 因此扫码登录、取曲库这些事不再需要任何外部自建服务器。
 
 import { isCapacitorAndroid } from '../platform/runtime';
+import { nativePluginIfAvailable } from '../platform/nativePlugins';
 
 // src/services/nativeAndroidBridge.ts
 // Android 专用的「冒充 Folia Bridge 扩展」层：装上 chrome.* 兼容层、把白名单主机的 fetch 转到原生
@@ -129,10 +130,7 @@ type ApiHandler = (input: Record<string, unknown>) => Promise<unknown>;
 let apiHandler: ApiHandler | null = null;
 const queuedRequests = new Map<string, Record<string, unknown>>();
 
-const getPlugin = (): NativePlugin | null => {
-  const capacitor = (window as any).Capacitor;
-  return capacitor?.Plugins?.FoliaNative ?? null;
-};
+const getPlugin = (): NativePlugin | null => nativePluginIfAvailable<NativePlugin>('FoliaNative');
 
 /** postMessage 的目标 origin 收窄到本页自己的 origin（M2）；取不到时退回 '*'，隔离靠 nonce。 */
 const pageOrigin = (): string => {

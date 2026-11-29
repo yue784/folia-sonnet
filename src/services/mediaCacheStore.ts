@@ -1,3 +1,4 @@
+import { nativePluginIfAvailable } from '../platform/nativePlugins';
 // src/services/mediaCacheStore.ts
 /**
  * 媒体缓存的安卓后端：字节放在 App 私有目录里，经本机回环服务读写。
@@ -69,11 +70,11 @@ const withDeadline = <T>(work: Promise<T>, ms: number, what: string): Promise<T 
     });
 };
 
-const getNativePlugin = (): FoliaNativeBridge | null => {
-    if (typeof window === 'undefined') return null;
-    return ((window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } })
-        .Capacitor?.Plugins?.FoliaNative as FoliaNativeBridge | undefined) ?? null;
-};
+const getNativePlugin = (): FoliaNativeBridge | null => (
+    // 旧写法直接读 window.Capacitor.Plugins：那一项要别处先 registerPlugin 过才有，
+    // 于是「第一次问端口」取决于加载顺序；这里改成可用性守卫的代理。
+    typeof window === 'undefined' ? null : nativePluginIfAvailable<FoliaNativeBridge>('FoliaNative')
+);
 
 const resolvePort = async (): Promise<number> => {
     if (cachedPort > 0) return cachedPort;
