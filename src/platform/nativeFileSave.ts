@@ -1,3 +1,4 @@
+import { Directory, Filesystem } from '@capacitor/filesystem';
 import { isCapacitorAndroid } from './runtime';
 
 // src/platform/nativeFileSave.ts
@@ -25,8 +26,22 @@ type SaveFilePayload = {
     contentBase64?: string;
 };
 
+type SaveFileFromPathPayload = {
+    fileName: string;
+    /** 应用缓存目录里的相对路径；原生只收这种形状（H3），绝对 file:// 会被拒。 */
+    sourcePath: string;
+    mimeType: string;
+};
+
 type SaveFilePlugin = {
     saveFile?: (options: SaveFilePayload) => Promise<SaveFileResponse>;
+    /**
+     * 按缓存文件路径保存：原生弹保存位置选择器，选完从路径读字节写过去。
+     *
+     * 大文件导出走它而不是 saveFile：Capacitor 会把整个 call 临时存进 activity 的
+     * savedInstanceState，几十 MB 的 base64 直接撞 Binder 1MB 上限（TransactionTooLargeException）。
+     */
+    saveFileFromPath?: (options: SaveFileFromPathPayload) => Promise<{ saved: boolean; cancelled?: boolean; uri?: string }>;
 };
 
 /** 'saved' 存好了 / 'cancelled' 用户自己关掉了选择器 / 'unavailable' 这一端没有这个能力。 */
@@ -78,5 +93,44 @@ export const saveFileWithSystemPicker = async (options: {
         console.warn('[nativeFileSave] 保存失败', error);
         // 写失败也算「这一趟没存成」，但不该冒成「没有歌词」：调用方据此不弹错误提示。
         return 'cancelled';
+    }
+};
+
+/** 导出用的缓存子目录：和音频缓存分开，方便单独清理。 */
+const EXPORT_CACHE_DIR = 'kinetic-export';
+
+/**
+ * 大文件导出落盘：先把 base64 写进应用缓存，再让原生按路径弹保存位置选择器，最后删掉缓存副本。
+ *
+ * 组件不直接碰 Capacitor 插件与 Filesystem：插件接入、缓存目录都留在 platform 这一层。
+ * 只交出「存了 / 取消了 / 这一端没有能力」三种结果，原生失败照旧抛出，让调用方决定提示。
+ */
+export const saveExportFileWithSystemPicker = async (options: {
+    fileName: string;
+    base64: string;
+    mimeType: string;
+}): Promise<SaveFileOutcome> => {
+    if (!isCapacitorAndroid()) return 'unavailable';
+    const plugin = getPlugin();
+    if (!plugin?.saveFileFromPath) return 'unavailable';
+    const cachePath = `${EXPORT_CACHE_DIR}/${options.fileName}`;
+    await Filesystem.mkdir({ directory: Directory.Cache, path: EXPORT_CACHE_DIR, recursive: true }).catch(() => undefined);
+    await Filesystem.writeFile({
+        path: cachePath,
+        data: options.base64,
+        directory: Directory.Cache,
+        recursive: true,
+    });
+    try {
+        const response = await plugin.saveFileFromPath({
+            fileName: options.fileName,
+            // 只交相对路径：它本来就相对于 cacheDir，绝对 file:// 形状原生一律拒绝（H3）。
+            sourcePath: cachePath,
+            mimeType: options.mimeType,
+        });
+        return response?.saved === true && response.cancelled !== true ? 'saved' : 'cancelled';
+    } finally {
+        // 缓存里的副本用完就删：导出文件可能几十 MB，不该一直占着。
+        void Filesystem.deleteFile({ directory: Directory.Cache, path: cachePath }).catch(() => undefined);
     }
 };

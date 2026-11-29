@@ -1,3 +1,4 @@
+import { hasElectronBridge } from '../platform/runtime';
 import { usePlayerChromeSettingsStore } from '../stores/usePlayerChromeSettingsStore';
 import { useNativeTrafficLights } from './useNativeTrafficLights';
 
@@ -6,5 +7,5 @@ import { useNativeTrafficLights } from './useNativeTrafficLights';
 export const useWindowButtonsAtTopLeft = (): boolean => {
     const side = usePlayerChromeSettingsStore(state => state.titlebarSide);
     const nativeTrafficLights = useNativeTrafficLights();
-    return typeof window !== 'undefined' && Boolean(window.electron) && (side === 'left' || nativeTrafficLights);
+    return hasElectronBridge() && (side === 'left' || nativeTrafficLights);
 };
