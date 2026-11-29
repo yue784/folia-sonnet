@@ -5,7 +5,7 @@ import groovy.json.JsonSlurper
 apply plugin: 'com.android.application'
 // Kotlin 混编（原生代码正从 Java 迁往 Kotlin）。jvmTarget 与本模块 Java 的默认
 // source/target（1.8）对齐，避免 javac/kotlinc 的 JVM-target 不一致报错。
-apply plugin: 'kotlin-android'
+// AGP 9 内置 Kotlin：不再需要 kotlin-android 插件（官方迁移要求移除）
 
 def packageJson = new JsonSlurper().parseText(file('../../package.json').text)
 def keystorePropertiesFile = rootProject.file('keystore.properties')
@@ -154,7 +154,7 @@ android {
              */
             minifyEnabled false
             shrinkResources false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (hasReleaseKeystore) {
                 signingConfig signingConfigs.release
             }
@@ -259,15 +259,20 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = '17'
-    }
     // Node 运行时的原生库（libfolia-node-native.so）与其预编译依赖（libnode.so）。
     externalNativeBuild {
         cmake {
             path "src/main/cpp/CMakeLists.txt"
             version "3.22.1"
         }
+    }
+}
+
+// AGP 9 内置 Kotlin：kotlinOptions DSL 已移除，改用顶层 kotlin { compilerOptions }。
+// jvmTarget 必须与上面 Java 的 compileOptions(17) 一致，否则 Gradle 判 JVM-target 不一致而中止。
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
