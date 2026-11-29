@@ -1,5 +1,9 @@
 # Folia-Sonnet
 
+> **独立发行版（Independent Build）**：维护者 [yue784](https://github.com/yue784)，分支 `release/0.8.2-independent`，版本 **0.8.2**。
+> 本仓库为 AGPL-3.0 衍生作品，修改声明见 [NOTICE.md](NOTICE.md)，原项目版权归 Folia-CE 与上游贡献者所有。
+> 行动基线见 [docs/独立发行与功能移植计划书.md](docs/独立发行与功能移植计划书.md)。
+
 将 Folia 打包到 Android 平台的实验性项目。它不是官方 Android 客户端，也不代表 Folia 主项目的移动端计划；本仓库版本基于 **Folia-major 0.7.29**（社区版 `0.7.29.2`），仓库地址 [Folia-CE/folia-sonnet](https://github.com/Folia-CE/folia-sonnet)。
 
 > [!IMPORTANT]  
