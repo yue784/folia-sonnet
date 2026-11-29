@@ -152,8 +152,8 @@ export const useCommandPalette = ({
     ), [activeCommand, matchQuery, availableCommands, recentCommandIds, locale, frequencyState]);
 
     const surfaceMatches = useMemo(() => (
-        activeCommand && surface?.buildMatches ? surface.buildMatches({ context, query }) : null
-    ), [activeCommand, surface, context, query]);
+        activeCommand && surface?.buildMatches ? surface.buildMatches({ context, query, commands: availableCommands }) : null
+    ), [activeCommand, surface, context, query, availableCommands]);
 
     const inputModeMatches = useMemo(() => {
         if (!activeCommand || surface?.buildMatches) {
@@ -371,6 +371,7 @@ export const useCommandPalette = ({
         const handled = await surface?.onSubmit?.({
             context,
             query,
+            commands: availableCommands,
             setQuery: commitQuery,
             matches,
             activeIndex,
@@ -457,6 +458,7 @@ export const useCommandPalette = ({
         void surface.onQueryChange({
             context,
             query,
+            commands: availableCommands,
             setQuery: commitQuery,
             matches,
             activeIndex,

@@ -2,14 +2,27 @@ import { ALL_COMMAND_PALETTE_COMMANDS } from './commands';
 import { matchesCommandPlatform, matchesCommandScope } from './availability';
 import { assertExecuteShortcutsArePrefixFree } from './executeShortcuts';
 import { getQueueSongMatches, getQueueSongMatchesFromEvaluation } from './queueSongMatches';
-import type { CommandPaletteCommand, CommandPaletteContext } from './types';
+import type { CommandPaletteCommand, CommandPaletteContext, CommandPaletteMatch } from './types';
 
 // src/components/command-palette/commandRegistry.ts
 // Public entry point for the command list. Definitions live in ./commands/<group>Commands.ts
 // and ranking lives in ./search/; this file only assembles and filters.
 
 export { getQueueSongMatches, getQueueSongMatchesFromEvaluation };
-export { getCommandPaletteMatches, matchCommandsExactly, rankCommands } from './search/rankCommands';
+import { matchCommandsExactly, rankCommands } from './search/rankCommands';
+export { matchCommandsExactly, rankCommands };
+
+/**
+ * 公开入口：先解出可用集，再排序。
+ *
+ * 放在注册表这一侧，是因为「问哪些命令可用」本来就是注册表的事；排序模块只管排序，
+ * 不再反向 import 注册表（那是一条循环依赖：注册表 → 命令表 → 执行模式表面 → 注册表）。
+ */
+export const getCommandPaletteMatches = (
+    query: string,
+    context?: CommandPaletteContext,
+    recentCommandIds: string[] = [],
+): CommandPaletteMatch[] => rankCommands(query, getAvailableCommandPaletteCommands(context), recentCommandIds);
 
 export const COMMAND_PALETTE_COMMANDS: CommandPaletteCommand[] = ALL_COMMAND_PALETTE_COMMANDS;
 

@@ -396,6 +396,7 @@ describe('command palette registry', () => {
         const props = sleepTimerSurface.mapProps!({
             context,
             query: '--on 90',
+            commands: COMMAND_PALETTE_COMMANDS,
             setQuery: vi.fn(),
             matches: [],
             activeIndex: 0,
@@ -984,6 +985,7 @@ describe('filter-view stands in for the grids own search box', () => {
     const surfaceArgs = (context: CommandPaletteContext, query: string) => ({
         context,
         query,
+        commands: COMMAND_PALETTE_COMMANDS,
         setQuery: vi.fn(),
         matches: [],
         activeIndex: 0,

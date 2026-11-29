@@ -3,12 +3,6 @@
     "entries": [
         "D190:src/stores/useVisualizerSettingsStore.ts->src/components/visualizer/tuningRegistry.ts",
         "D190:src/utils/themeColorMath.ts->src/components/visualizer/colorMix.ts",
-        "D301:src/components/command-palette/commandRegistry.ts",
-        "D301:src/components/command-palette/commands/executeModeCommand.ts",
-        "D301:src/components/command-palette/commands/index.ts",
-        "D301:src/components/command-palette/commands/playbackCommands.ts",
-        "D301:src/components/command-palette/search/rankCommands.ts",
-        "D301:src/components/command-palette/surfaces/executeModeSurface.ts",
         "D306:src/utils/lyrics/matchScore.ts:opencc-js"
     ]
 }

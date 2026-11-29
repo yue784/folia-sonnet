@@ -11,6 +11,8 @@ import type { CommandPaletteCommand, CommandPaletteContext, CommandPaletteMatch 
 export type CommandSurfaceArgs = {
     context: CommandPaletteContext;
     query: string;
+    /** 这次可用的命令；见 CommandSurfaceMatchArgs.commands。 */
+    commands: readonly CommandPaletteCommand[];
     /** Writes query and matchQuery together, skipping the debounce. */
     setQuery: (next: string) => void;
     matches: CommandPaletteMatch[];
@@ -33,6 +35,8 @@ export type CommandSurfaceRenderArgs = CommandSurfaceArgs & {
 export type CommandSurfaceMatchArgs = {
     context: CommandPaletteContext;
     query: string;
+    /** 这次可用的命令（面板已按 context 过滤过）。需要自己解析命令的表面用它，不必反向 import 注册表。 */
+    commands?: readonly CommandPaletteCommand[];
 };
 
 export type CommandPaletteSurface = {
