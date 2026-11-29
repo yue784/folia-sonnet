@@ -1,4 +1,5 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
+import { nativePlugin } from '../../platform/nativePlugins';
 import { isAndroidAppShell } from '../../platform/runtime';
 import { addConsoleLogSink, type ConsoleLogEntry } from '../../utils/consoleLogBuffer';
 
@@ -37,7 +38,7 @@ interface FoliaLogPlugin {
     export(): Promise<{ root: string; files: string[] }>;
 }
 
-const FoliaLog = registerPlugin<FoliaLogPlugin>('FoliaLog');
+const FoliaLog = nativePlugin<FoliaLogPlugin>('FoliaLog');
 
 /**
  * 桥起来了没有，以「FoliaLog 插件真的注册了」为准。

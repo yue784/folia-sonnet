@@ -1,4 +1,5 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
+import { nativePlugin } from './nativePlugins';
 
 // src/platform/foliaNative.ts
 // 通用原生插件（FoliaNative）的 Web 侧入口。
@@ -229,7 +230,7 @@ interface FoliaNativePlugin {
     ): Promise<FoliaNativeListenerHandle>;
 }
 
-const FoliaNative = registerPlugin<FoliaNativePlugin>('FoliaNative');
+const FoliaNative = nativePlugin<FoliaNativePlugin>('FoliaNative');
 
 /**
  * 当前手上有没有「真正把应用关掉」这条路。
@@ -710,7 +711,7 @@ interface FoliaQishuiPlugin {
     dispose(): Promise<void>;
 }
 
-const FoliaQishui = registerPlugin<FoliaQishuiPlugin>('FoliaQishui');
+const FoliaQishui = nativePlugin<FoliaQishuiPlugin>('FoliaQishui');
 
 /**
  * 安卓上汽水音源有没有可用：插件在（说明原生把隐藏 WebView 建起来了）才算数。
@@ -792,7 +793,7 @@ interface FoliaBilibiliPlugin {
     clearCookies(): Promise<{ ok: boolean }>;
 }
 
-const FoliaBilibili = registerPlugin<FoliaBilibiliPlugin>('FoliaBilibili');
+const FoliaBilibili = nativePlugin<FoliaBilibiliPlugin>('FoliaBilibili');
 
 /** 安卓上能不能替我们发 bilibili 请求。 */
 export const isBilibiliNativeAvailable = (): boolean => (

@@ -12,8 +12,8 @@
 // 唯一的例外是渲染：歌词与主题要按当前曲目重新拉，因为那是界面的事（原生给的是
 // songKey，怎么画由前台决定）。
 
-import { registerPlugin } from '@capacitor/core';
 import { isCapacitorAndroid } from '../platform/runtime';
+import { foliaPlayback } from '../platform/foliaPlayback';
 import type { NativePlaybackSnapshot } from './playbackEngine/nativePlayerPlugin';
 
 export type NativeLoopMode = 'off' | 'all' | 'one';
@@ -68,21 +68,16 @@ export type NativeQueueState = {
     fromDisk?: boolean;
 };
 
-type NativeQueuePlugin = {
-    getQueueState: () => Promise<NativeQueueState>;
-    setLoopMode: (options: { mode?: string; shuffle?: boolean }) => Promise<Record<string, unknown>>;
-    setQueueMirror: (options: { queueJson?: string; index?: number }) => Promise<void>;
-};
-
-const nativeQueuePlugin = registerPlugin<NativeQueuePlugin>('FoliaPlayback');
-const plugin = (): NativeQueuePlugin | null => isCapacitorAndroid() ? nativeQueuePlugin : null;
+// 插件声明在 platform/foliaPlayback.ts（FoliaPlayback 的唯一声明点）。
+const plugin = () => (isCapacitorAndroid() ? foliaPlayback : null);
 
 /** 拉一次完整状态。非安卓返回 null，调用方按既有（Web 全流程）路径走。 */
 export const readNativeQueueState = async (): Promise<NativeQueueState | null> => {
     const api = plugin();
     if (!api) return null;
     try {
-        return await api.getQueueState();
+        // platform 不依赖 services，getQueueState 在那里按 unknown 交出；这里认领成宿主类型。
+        return await api.getQueueState() as NativeQueueState;
     } catch (error) {
         console.warn('[nativeQueue] 读取队列状态失败', error);
         return null;

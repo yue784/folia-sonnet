@@ -1,5 +1,5 @@
-import { registerPlugin } from '@capacitor/core';
 import { isCapacitorAndroid } from './runtime';
+import { nativePlugin } from './nativePlugins';
 import type { CappellaAvatarImage, CappellaEmojiImage } from '../types';
 import { isNativePlaybackReconciling } from '../services/playbackEngine/nativePlaybackSync';
 
@@ -258,7 +258,7 @@ export interface WallpaperLockScreenStatus {
     overlayGranted?: boolean;
 }
 
-const FoliaWallpaper = registerPlugin<FoliaWallpaperPlugin>('FoliaWallpaper');
+const FoliaWallpaper = nativePlugin<FoliaWallpaperPlugin>('FoliaWallpaper');
 
 export const publishLyricsWallpaper = async (
     options: FoliaWallpaperPublishOptions,

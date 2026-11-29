@@ -9,8 +9,8 @@
 //
 // 这个模块不依赖 window.electron，与上游 Electron 版的差别就在这一层。
 
-import { registerPlugin } from '@capacitor/core';
 import { isLocalInferenceAllowed } from '../aiMemoryGate';
+import { nativePlugin } from '../../platform/nativePlugins';
 import { isCapacitorAndroid } from '../../platform/runtime';
 import { cancelNativeSeparation } from './nativeModels';
 import { reportBeatAnalysisProgress } from '../beatFx/beatProgress';
@@ -78,7 +78,7 @@ type NativeBeatsPlugin = {
     setInferenceEnabled?(options: { enabled: boolean }): Promise<{ enabled?: boolean }>;
 };
 
-export const NativeBeats = registerPlugin<NativeBeatsPlugin>('FoliaAutomixModels');
+export const NativeBeats = nativePlugin<NativeBeatsPlugin>('FoliaAutomixModels');
 
 /**
  * 能不能在原生侧跑分析模型（beat_this 拍点、SCNet/htdemucs 分轨）。

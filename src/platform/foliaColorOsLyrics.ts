@@ -1,5 +1,5 @@
-import { registerPlugin } from '@capacitor/core';
 import { isNativePlaybackReconciling } from '../services/playbackEngine/nativePlaybackSync';
+import { nativePlugin } from './nativePlugins';
 
 // src/platform/foliaColorOsLyrics.ts
 // ColorOS 原生锁屏歌词的 Web 侧入口。原生实现见 android/.../coloros/ColorOsLyricBridge。
@@ -31,7 +31,7 @@ interface FoliaColorOsLyricsPlugin {
     clear(): Promise<void>;
 }
 
-const FoliaColorOsLyrics = registerPlugin<FoliaColorOsLyricsPlugin>('FoliaColorOsLyrics');
+const FoliaColorOsLyrics = nativePlugin<FoliaColorOsLyricsPlugin>('FoliaColorOsLyrics');
 
 const NOT_SUPPORTED: ColorOsLyricsSupport = { supported: false, colorOsMajor: 0, detail: 'unavailable' };
 

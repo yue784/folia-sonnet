@@ -1,5 +1,5 @@
-import { registerPlugin } from '@capacitor/core';
 import { isNativePlaybackReconciling } from '../services/playbackEngine/nativePlaybackSync';
+import { nativePlugin } from './nativePlugins';
 
 // src/platform/foliaLyricon.ts
 // 状态栏歌词（Lyricon）的 Web 侧入口。原生实现见 android/.../lyricon/FoliaLyricon。
@@ -43,7 +43,7 @@ interface FoliaLyriconPlugin {
     clear(): Promise<void>;
 }
 
-const FoliaLyricon = registerPlugin<FoliaLyriconPlugin>('FoliaLyricon');
+const FoliaLyricon = nativePlugin<FoliaLyriconPlugin>('FoliaLyricon');
 
 /** 打开 / 关闭状态栏歌词。返回中心服务是否真的连上了。 */
 export const setLyriconEnabled = async (enabled: boolean): Promise<{ enabled: boolean; connected: boolean }> => {

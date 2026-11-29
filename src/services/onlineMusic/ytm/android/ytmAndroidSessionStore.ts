@@ -1,4 +1,5 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
+import { nativePlugin } from '../../../../platform/nativePlugins';
 
 // src/services/onlineMusic/ytm/android/ytmAndroidSessionStore.ts
 // 与原生 FoliaYtm 插件里会话存取三个方法封口。会话（cookie + 登录用的 UA）在原生侧用
@@ -17,7 +18,7 @@ type FoliaYtmStoreNative = {
     clearSession(options?: { eraseCookies: boolean }): Promise<NativeSessionBox>;
 };
 
-const plugin = registerPlugin<FoliaYtmStoreNative>('FoliaYtm');
+const plugin = nativePlugin<FoliaYtmStoreNative>('FoliaYtm');
 
 /** 存下的那个登录：cookie 与登录 WebView 自己的 UA，两个都有才算数。 */
 export type StoredYtmSession = { cookie: string; userAgent: string };

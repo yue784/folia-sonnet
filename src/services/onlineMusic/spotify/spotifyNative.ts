@@ -1,4 +1,5 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
+import { nativePlugin } from '../../../platform/nativePlugins';
 import { isCapacitorAndroid } from '../../../platform/runtime';
 
 // src/services/onlineMusic/spotify/spotifyNative.ts
@@ -38,7 +39,7 @@ interface FoliaSpotifyPlugin {
     status(): Promise<{ ready: boolean; reason?: string }>;
 }
 
-const FoliaSpotify = registerPlugin<FoliaSpotifyPlugin>('FoliaSpotify');
+const FoliaSpotify = nativePlugin<FoliaSpotifyPlugin>('FoliaSpotify');
 
 /**
  * 安卓上 Spotify 的登录插件在不在。

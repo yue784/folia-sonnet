@@ -11,7 +11,8 @@
 // （Boolean(window.electron?.platform)）在这里自然为假，而「有没有 mods 能力」的判断
 // （Boolean(window.electron?.mods)）为真 —— 正是需要的区分。
 
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
+import { nativePlugin } from '../../platform/nativePlugins';
 import type {
     ModClearCacheResult,
     ModExportProgress,
@@ -57,7 +58,7 @@ interface FoliaModsPluginShape {
     addListener(event: 'modsEvent', listener: (event: { payload?: string }) => void): Promise<{ remove: () => void }>;
 }
 
-const FoliaMods = registerPlugin<FoliaModsPluginShape>('FoliaMods');
+const FoliaMods = nativePlugin<FoliaModsPluginShape>('FoliaMods');
 
 /** 没有原生 ffmpeg 时的空状态，与 ipc.ts 的 EMPTY_PAYLOAD.ffmpeg 同形。 */
 const EMPTY_FFMPEG: ModFfmpegStatus = { available: false, path: null, version: null, candidates: [] };

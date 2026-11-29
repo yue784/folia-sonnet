@@ -1,5 +1,6 @@
 import type { LocalSong } from '../types';
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
+import { nativePlugin } from '../platform/nativePlugins';
 import { getLocalSongs, saveLocalSongs } from './db';
 import { stageLocalCoverAsset } from './localCoverAssetService';
 import { fetchOnlineCoversForImportedSongs } from './localCoverAutoFetch';
@@ -102,7 +103,7 @@ export const isAndroidNativeRuntime = (): boolean => (
  * 代理对象不能拿 `typeof plugin.x === 'function'` 判存在（任何名字都是 function），
  * 所以「有没有这个方法」只能问 isPluginAvailable，或者干脆调一次让它自己报错。
  */
-const FoliaNative = registerPlugin<NativePlugin>('FoliaNative');
+const FoliaNative = nativePlugin<NativePlugin>('FoliaNative');
 
 const getPlugin = (): NativePlugin | null => (
     Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('FoliaNative') ? FoliaNative : null

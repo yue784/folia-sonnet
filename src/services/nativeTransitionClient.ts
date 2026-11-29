@@ -16,7 +16,8 @@
  * 快照那几个组件不需要改数据结构，只改数据来源。
  */
 
-import { registerPlugin, Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import { nativePlugin } from '../platform/nativePlugins';
 
 // ---------------------------------------------------------------------------
 // 类型（与原生 TransitionPlan / TransitionCue / EffectSpec 的 wire 值一一对应）
@@ -152,7 +153,7 @@ interface FoliaTransitionPlugin {
     ): Promise<PluginListenerHandle> & PluginListenerHandle;
 }
 
-const FoliaTransition = registerPlugin<FoliaTransitionPlugin>('FoliaTransition');
+const FoliaTransition = nativePlugin<FoliaTransitionPlugin>('FoliaTransition');
 
 /** 只在 Android + 插件真的在时才走原生；桌面 / 浏览器保持原有行为。 */
 export const isNativeTransitionAvailable = (): boolean =>

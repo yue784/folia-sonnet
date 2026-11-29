@@ -1,5 +1,5 @@
-import { registerPlugin } from '@capacitor/core';
 import { isCapacitorAndroid } from './runtime';
+import { foliaPlayback as FoliaPlayback, type KeepAliveStatus, type KeepAliveTarget } from './foliaPlayback';
 
 // src/platform/keepAlive.ts
 //
@@ -10,29 +10,8 @@ import { isCapacitorAndroid } from './runtime';
 // 国内 ROM 的省电策略只能由用户在系统里点一次，应用侧唯一能做的是把路铺到他面前，
 // 并且如实告诉他"现在系统有没有放行"——而不是让他自己猜为什么息屏一会儿就没声了。
 
-/**
- * 与 `FoliaPlaybackPlugin.kt` 的三个 @PluginMethod 一一对应，改一处必须两处都改。
- */
-interface FoliaPlaybackKeepAlivePlugin {
-    getKeepAliveStatus(): Promise<KeepAliveStatus>;
-    requestBatteryOptimizationExemption(): Promise<{ opened: boolean; granted: boolean }>;
-    openKeepAliveSettings(options: { target: KeepAliveTarget }): Promise<{ landed: KeepAliveTarget }>;
-}
-
-const FoliaPlayback = registerPlugin<FoliaPlaybackKeepAlivePlugin>('FoliaPlayback');
-
-export type KeepAliveTarget = 'autostart' | 'battery' | 'details';
-
-export interface KeepAliveStatus {
-    /** 已被排除在电池优化之外。AOSP 唯一可读的那一条。 */
-    ignoringBatteryOptimizations: boolean;
-    /** ROM 标签（"MIUI" / "ColorOS" / "OriginOS"…）；判断不出来是空串。 */
-    rom: string;
-    /** Android API 级别。14+ 的前台服务收紧，提示语里要分开说。 */
-    sdkInt: number;
-    /** 前台服务当前在不在。服务没起来时谈保活没有意义。 */
-    serviceRunning: boolean;
-}
+// 插件声明与这两个类型都在 platform/foliaPlayback.ts：FoliaPlayback 只有一个声明点。
+export type { KeepAliveStatus, KeepAliveTarget };
 
 export const readKeepAliveStatus = async (): Promise<KeepAliveStatus | null> => {
     if (!isCapacitorAndroid()) {

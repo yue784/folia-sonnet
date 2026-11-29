@@ -12,7 +12,8 @@
 // 对外仍然是「每个模型能不能跑」这一个布尔值，形状与上游的
 // modelAvailability 一致，所以调用点不需要区分平台。
 
-import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { type PluginListenerHandle } from '@capacitor/core';
+import { nativePlugin } from '../../platform/nativePlugins';
 import { isAndroidAppShell } from '../../platform/runtime';
 
 /** 两个模型的标识，与 Kotlin 侧的常量一致。 */
@@ -85,7 +86,7 @@ type NativeAutomixPlugin = {
     ): Promise<PluginListenerHandle>;
 };
 
-const NativeAutomix = registerPlugin<NativeAutomixPlugin>('FoliaAutomixModels');
+const NativeAutomix = nativePlugin<NativeAutomixPlugin>('FoliaAutomixModels');
 
 /**
  * 这个运行环境有没有原生模型能力（目前只有安卓 App 有）。

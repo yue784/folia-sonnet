@@ -1,4 +1,5 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
+import { nativePlugin } from '../../platform/nativePlugins';
 
 // src/services/playbackEngine/nativePlayerPlugin.ts
 //
@@ -409,7 +410,7 @@ interface FoliaNativePlayerPlugin {
     ): Promise<() => void>;
 }
 
-const FoliaNativePlayer = registerPlugin<FoliaNativePlayerPlugin>('FoliaNativePlayer');
+const FoliaNativePlayer = nativePlugin<FoliaNativePlayerPlugin>('FoliaNativePlayer');
 
 /**
  * 这个插件是不是真的在。

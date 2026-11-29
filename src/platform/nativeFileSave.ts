@@ -1,5 +1,5 @@
-import { registerPlugin } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
+import { nativePlugin } from './nativePlugins';
 import { isCapacitorAndroid } from './runtime';
 
 // src/platform/nativeFileSave.ts
@@ -51,7 +51,7 @@ export type SaveFileOutcome = 'saved' | 'cancelled' | 'unavailable';
 // ⚠️ 不能用 `window.Capacitor?.Plugins?.FoliaNative`：那口袋只有先被 registerPlugin 过才会有条目，
 // 而且依赖「这个页面加载过别的注册方」。registerPlugin 给的是代理，按名字调就是一次 native 调用；
 // 这个文件是 platform 层，插件声明就该留在这里。
-const FoliaNative = registerPlugin<SaveFilePlugin>('FoliaNative');
+const FoliaNative = nativePlugin<SaveFilePlugin>('FoliaNative');
 
 const getPlugin = (): SaveFilePlugin | null => (isCapacitorAndroid() ? FoliaNative : null);
 
