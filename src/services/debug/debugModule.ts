@@ -1,7 +1,7 @@
 import {
+    addConsoleLogSink,
     isConsoleCaptureEnabled,
     recordMainProcessLines,
-    setConsoleLogSink,
     subscribeToConsoleLog,
     type ConsoleLogEntry,
 } from '../../utils/consoleLogBuffer';
@@ -195,7 +195,7 @@ let installed = false;
 export const installDebugModule = () => {
     if (installed || typeof window === 'undefined') return;
     installed = true;
-    setConsoleLogSink(enqueue);
+    addConsoleLogSink(enqueue);
     // The main process's console joins the panel, whether or not the file is being written.
     bridge()?.onDebugMainLines?.(recordMainProcessLines);
     // A buffered line is worth less than the crash it was recorded during.

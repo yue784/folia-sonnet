@@ -99,16 +99,27 @@ export const setConsoleCaptureEnabled = (enabled: boolean) => {
 };
 
 /**
- * Where lines go besides this buffer, or null for nowhere.
+ * Where lines go besides this buffer.
  *
- * A registered sink rather than an import, so this file keeps depending on nothing: it is installed
- * before anything else in the app and a dependency here is a dependency in every startup path. The
- * debug module registers itself once the app is running - see services/debug/runtimeLogSink.ts.
+ * Sinks are registered rather than imported, so this file keeps depending on nothing: it is
+ * installed before anything else in the app and a dependency here is a dependency in every
+ * startup path. A sink is an independent, pluggable transport - the desktop runtime-log pipe
+ * registers one (services/debug/debugModule.ts), the Android log file another
+ * (services/logging/nativeLogTransport.ts). Several can be active at once, and none of them
+ * knows about the others.
  */
-let sink: ((entry: ConsoleLogEntry) => void) | null = null;
+const sinks = new Set<((entry: ConsoleLogEntry) => void)>();
 
-export const setConsoleLogSink = (next: ((entry: ConsoleLogEntry) => void) | null) => {
-    sink = next;
+/**
+ * Registers a sink and returns the function that removes it.
+ *
+ * Multiple sinks are supported on purpose: the renderer's console lines fan out to several
+ * transports at once, and a sink that throws must never take down a console call whose only
+ * crime was logging (that guard lives at the call site in `push`).
+ */
+export const addConsoleLogSink = (sink: (entry: ConsoleLogEntry) => void): (() => void) => {
+    sinks.add(sink);
+    return () => { sinks.delete(sink); };
 };
 
 const push = (level: ConsoleLevel, args: unknown[]) => {
@@ -128,7 +139,7 @@ const push = (level: ConsoleLevel, args: unknown[]) => {
     if (entries.length > LIMIT) entries = entries.slice(entries.length - LIMIT);
     // After the buffer, and never allowed to throw back into it: a sink that fails is a log that is
     // not written, not a console call that raises inside whatever was being logged about.
-    if (sink) {
+    for (const sink of sinks) {
         try { sink(entries[entries.length - 1]); } catch { /* the sink's problem, not the caller's */ }
     }
     listeners.forEach(listener => listener());

@@ -7,7 +7,7 @@ import {
     isConsoleCaptureEnabled,
     recordMainProcessLines,
     setConsoleCaptureEnabled,
-    setConsoleLogSink,
+    addConsoleLogSink,
     subscribeToConsoleLog,
 } from '../../../src/utils/consoleLogBuffer';
 
@@ -126,12 +126,12 @@ describe('lines from the main process', () => {
     it('is not sent back to the file the main process already wrote it to, and tells the panel once per batch', () => {
         const sink = vi.fn();
         const listener = vi.fn();
-        setConsoleLogSink(sink);
+        const stopSink = addConsoleLogSink(sink);
         const stop = subscribeToConsoleLog(listener);
         recordMainProcessLines([{ at: 1, level: 'log', text: '[Ytm] a' }, { at: 2, level: 'log', text: '[Ytm] b' }]);
         recordMainProcessLines([]);
         stop();
-        setConsoleLogSink(null);
+        stopSink();
         expect(sink).not.toHaveBeenCalled();
         expect(listener).toHaveBeenCalledTimes(1);
     });

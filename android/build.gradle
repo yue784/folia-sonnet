@@ -7,7 +7,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.13.0'
+        classpath 'com.android.tools.build:gradle:9.1.1'
         // Kotlin 混编：原生代码正在从 Java 全量迁往 Kotlin（2026-10-25 起新代码一律 .kt）。
         // android/media/AudioManager.java 与 audio/FoliaAudioManager.java 除外 —— 那一对是
         // javac sourcepath 的编译期占位技巧（见该文件头注释），必须留在 Java。

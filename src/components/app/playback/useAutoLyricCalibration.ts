@@ -134,6 +134,14 @@ export function useAutoLyricCalibration(): void {
             const ours = currentOffset === record.offsetMs;
             if (ours && currentOffset !== 0) {
                 writeLyricOffset(songId, 0);
+                // D-1：这里以前只清了 memory，没同步 store。切歌时 useLyricReadHead 已经把
+                // memory 里的旧偏移恢复进了 store 的 lyricTimelineOffsetMs；只清 memory 会留下
+                // store 仍在按旧估计器的错误偏移走，歌词时间轴继续错位。只有当 store 里正在
+                // 生效的偏移确实就是这份旧记录时（未被用户手动改动），才一并清 0。
+                const playback = usePlaybackStore.getState();
+                if (playback.lyricTimelineOffsetMs === record.offsetMs) {
+                    playback.setLyricTimelineOffsetMs(0);
+                }
                 console.info(`[AutoCalibrate] ${String(songId)}: dropping ${record.offsetMs}ms from the old estimator`);
             }
             forgetCalibrationRecord(songId);

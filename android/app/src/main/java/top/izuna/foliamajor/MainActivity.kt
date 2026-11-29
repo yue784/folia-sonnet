@@ -249,6 +249,9 @@ class MainActivity : BridgeActivity() {
         registerPlugin(top.izuna.foliamajor.coloros.FoliaColorOsLyricsPlugin::class.java)
         // 本地登录（内置接口代码 + Cookie/OkHttp）与返回键都在这个插件上。
         registerPlugin(FoliaNativePlugin::class.java)
+        // WebView 的 console 日志落盘：Web 侧 nativeLogTransport 批量送行过来，
+        // 与 FoliaCrashHandler 的 Kotlin 崩溃报告合起来才是完整的真机取证。
+        registerPlugin(FoliaLogPlugin::class.java)
         // 局域网音响投送：SSDP 组播发现 DLNA / UPnP 音响 + AVTransport 推送当前歌曲。
         // 与上面那个插件分开，是因为多播锁与 SOAP 都是独立的一套生命周期。
         registerPlugin(FoliaLanCastPlugin::class.java)

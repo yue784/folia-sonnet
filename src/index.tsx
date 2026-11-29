@@ -3,6 +3,7 @@ import { ensureBackgroundRenderGateInstalled } from './utils/backgroundRenderGat
 import { installGlobalVisualizerFrameRateLimiter } from './utils/frameRateLimiter';
 import { installRenderPixelRatioLimit } from './utils/renderPixelRatio';
 import { installConsoleLogCapture } from './utils/consoleLogBuffer';
+import { installNativeLogTransport } from './services/logging/nativeLogTransport';
 import { installDebugModule } from './services/debug/debugModule';
 import { installMemorySampleFeed } from './services/debug/memorySamples';
 import { installNativeAndroidBridge } from './services/nativeAndroidBridge';
@@ -20,6 +21,9 @@ globalThis.Buffer = Buffer;
 // First, so the debug overlay's console tab has the startup lines too - they are where a failure
 // to reach a library or restore a session shows up.
 installConsoleLogCapture();
+// 安卓端把同一批启动行落盘到 WebView 私有日志（桌面/网页上 no-op）。紧跟 console 捕获，
+// 原因和 debugModule 一样：启动那几行是会话恢复 / 曲库加载失败留下的唯一线索。
+installNativeLogTransport();
 // Right after it, so the startup lines reach the runtime log file too and not only the in-memory
 // buffer. Both no-op off Electron. See services/debug/debugModule.ts.
 // Not in the performance check's window: the log pipe is the first-party windows' (the main process
