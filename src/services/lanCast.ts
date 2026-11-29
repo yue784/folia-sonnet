@@ -4,6 +4,7 @@
 // 以及投送会话本身的生命周期（手机静音 / 还原、跨组件共享当前音响）。
 
 import { isCapacitorAndroid } from '../platform/runtime';
+import { nativePluginIfAvailable } from '../platform/nativePlugins';
 import { useAudioSettingsStore } from '../stores/useAudioSettingsStore';
 import { describeLanCastMedia, describeLanCastTrimming } from './lanCastMetadata';
 
@@ -68,14 +69,10 @@ type CastPlugin = {
     setWifiAutoCast?: (options: { enabled: boolean }) => Promise<unknown>;
 };
 
-const nativePlugin = <T>(name: string): T | null => {
-    if (typeof window === 'undefined') return null;
-    const capacitor = (window as any).Capacitor;
-    return (capacitor?.Plugins?.[name] ?? null) as T | null;
-};
-
-const relay = (): RelayPlugin | null => nativePlugin<RelayPlugin>('FoliaNative');
-const cast = (): CastPlugin | null => nativePlugin<CastPlugin>('FoliaLanCast');
+// 旧写法读 window.Capacitor.Plugins：FoliaLanCast 没有任何地方 registerPlugin 过，
+// 那一项永远不存在，于是 cast() 恒为 null、投送入口恒不出现。现在按原生清单问存在性。
+const relay = (): RelayPlugin | null => nativePluginIfAvailable<RelayPlugin>('FoliaNative');
+const cast = (): CastPlugin | null => nativePluginIfAvailable<CastPlugin>('FoliaLanCast');
 
 /** 桌面 / iOS / Web 上没有 SSDP 能力，播放页就不该出现投送入口。 */
 export const isLanCastAvailable = (): boolean => (
