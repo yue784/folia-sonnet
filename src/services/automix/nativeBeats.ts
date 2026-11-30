@@ -12,7 +12,7 @@
 import { isLocalInferenceAllowed } from '../aiMemoryGate';
 import { nativePlugin } from '../../platform/nativePlugins';
 import { isCapacitorAndroid } from '../../platform/runtime';
-import { cancelNativeSeparation } from './nativeModels';
+import { cancelSeparation } from './nativeSeparation';
 import { reportBeatAnalysisProgress } from '../beatFx/beatProgress';
 
 /** 与 Kotlin 侧 BeatThisRunner.SAMPLE_RATE 一致。 */
@@ -241,7 +241,8 @@ export const analyzeBeatsNativeFromUrl = async (
             plugin.analyzeBeatsFromUrl({ url }),
             new Promise<never>((_, reject) => {
                 timer = setTimeout(() => {
-                    void cancelNativeSeparation();
+                    // 只停分析这一类：同一时刻可能还有分轨在跑，那是别人的活。
+                    void cancelSeparation('analyses');
                     reject(new Error(`原生节拍分析超过 ${Math.round(timeoutMs / 1000)} 秒没有结果`));
                 }, timeoutMs);
             }),

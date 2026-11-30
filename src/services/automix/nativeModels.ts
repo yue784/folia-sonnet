@@ -58,28 +58,12 @@ export type AutomixModelProgress = {
     percent?: number;
 };
 
-type NativeStemResult = {
-    samples: number;
-    sampleRate: number;
-    stems: Record<string, { left: string; right: string }>;
-    /** 这一段在整首歌里的起点（样本）；取消时 `samples` 只是算完的那一截。 */
-    fromSample?: number;
-    cancelled?: boolean;
-};
-
 type NativeAutomixPlugin = {
     getStatus(): Promise<AutomixModelsStatus>;
     download(options: { name: string }): Promise<{ ok: boolean; path?: string }>;
     remove(options: { name: string }): Promise<{ ok: boolean }>;
     verify(options: { name: string }): Promise<{ ok: boolean; expected: string; actual: string }>;
-    separateStems(options: { left: string; right: string; stems?: string }): Promise<NativeStemResult>;
-    separateStemsFromUrl(options: {
-        url: string;
-        stems?: string;
-        startSeconds?: number;
-        seconds?: number;
-    }): Promise<NativeStemResult>;
-    cancelAutomix(): Promise<{ ok: boolean }>;
+    cancelAutomix(options?: { scope?: SeparationScope }): Promise<{ ok: boolean }>;
     addListener(
         eventName: 'modelProgress',
         listener: (event: AutomixModelProgress) => void,
@@ -261,23 +245,9 @@ export const progressPercent = (event: AutomixModelProgress | null): number => {
 };
 
 /*
- * 原生 SCNet 分离：把我们这边的立体声片段交给 Kotlin，拿回四条轨。
- *
- * 为什么走 base64 而不是别的：Capacitor 的桥接通道只认 JSON。
- * 一段 172032 采样 × 2 声道 × 4 字节 ≈ 1.4 MB，编码成 base64 约 1.9 MB 字符串，
- * 这个量级过桥没问题（整首歌一次性传会炸，所以调用方必须**按段**喂，见 stemRange.ts）。
+ * 原生回来的频带与包络都是 base64 的 float32：Capacitor 的桥只认 JSON，
+ * 一段 172032 采样 × 2 声道 × 4 字节 ≈ 1.4 MB，编码后约 1.9 MB 字符串，过桥没问题。
  */
-
-/** 把一段 Float32 立体声编成 base64（分块，避免 apply 的参数上限）。 */
-const encodeChunk = (samples: Float32Array): string => {
-    const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
-    let binary = '';
-    const step = 0x8000;
-    for (let at = 0; at < bytes.length; at += step) {
-        binary += String.fromCharCode(...bytes.subarray(at, at + step));
-    }
-    return btoa(binary);
-};
 
 /** base64 解回 Float32。 */
 const decodeChunk = (encoded: string): Float32Array => {
@@ -333,185 +303,22 @@ const decodeStemEnvelopes = (
     };
 };
 
-export type NativeStems = {
-    drums: { left: Float32Array; right: Float32Array };
-    bass: { left: Float32Array; right: Float32Array };
-    other: { left: Float32Array; right: Float32Array };
-    vocals: { left: Float32Array; right: Float32Array };
-};
-
-export type NativeStemName = keyof NativeStems;
-
 /**
- * 一次分离请求的可选参数。
+ * 取消哪一类推理。
  *
- * `stems` 不是优化而是**正确性**：四轨立体声过桥时，一段 3.9 秒就是 11MB 的 float，
- * base64 之后 15MB，再拼成 JSON —— 手机上一次分配这么多，运气不好就是 OOM。
- * 只要鼓点就传 `['drums']`，数据量降到四分之一。
+ * 原生那边两类任务各有一条世代号：分轨（慢、按窗口）与分析（快、一次出结果）。
+ * 只停自己这一类，别把同一时刻别人在跑的任务顺手带走 —— 全局取消在「全效果一起开」
+ * 时会把鼓点、包络、分轨一起掐断，界面上看不出是谁干的。
  */
-export type NativeStemOptions = {
-    /** 只要这几个轨；不给就是四个都要。 */
-    stems?: NativeStemName[];
-    /** 从第几秒开始（整曲路径用）。 */
-    startSeconds?: number;
-    /** 分离多长（秒）。 */
-    seconds?: number;
-    /** abort 时让原生在下一个窗口边界停下，并丢弃这次结果。 */
-    signal?: AbortSignal;
-    /** 超时（毫秒）。默认 5 分钟：再久基本是卡住了。 */
-    timeoutMs?: number;
-};
-
-/** 默认超时：手机上四分钟的整曲分离已经很慢，再久基本是挂了。 */
-const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
+export type SeparationScope = 'stems' | 'analyses' | 'all';
 
 /** 让正在跑的推理停下；没有在跑也安全。 */
-export const cancelNativeSeparation = async (): Promise<void> => {
+export const cancelNativeSeparation = async (scope: SeparationScope = 'all'): Promise<void> => {
     if (!isNativeModelsAvailable()) return;
     try {
-        await NativeAutomix.cancelAutomix();
+        await NativeAutomix.cancelAutomix({ scope });
     } catch (error) {
         console.warn('[AutomixModels] cancel failed', error);
-    }
-};
-
-/**
- * 等 `run` 结束，但最多 `timeoutMs`；超时或 `signal` abort 时让原生停下并返回 null。
- *
- * 原生那头是单线程队列：一次卡住的分离会把后面的节拍分析全堵在队列里，
- * 而界面上看起来只是「智能动感一直没反应」。所以调用方这一侧必须有出口。
- */
-const withDeadline = async <T>(
-    run: Promise<T>,
-    options: NativeStemOptions,
-    onAbort: () => void,
-): Promise<T | null> => {
-    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    /*
-     * 定时器与 abort 回调放在对象上，而不是可空的局部变量。
-     *
-     * 两者都在 Promise 的执行器（闭包）里赋值，TS 的控制流分析看不到这次赋值，
-     * 于是 finally 里的 `timer !== null` 会被判成恒为假、`onSignal` 判成恒为空 ——
-     * 清理那两句成了死代码，原生那头的定时器就永远没人清。
-     */
-    const guard: { timer: ReturnType<typeof setTimeout> | null; onSignal: (() => void) | null } = {
-        timer: null,
-        onSignal: null,
-    };
-    try {
-        const deadline = new Promise<null>((resolve) => {
-            guard.timer = setTimeout(() => {
-                console.warn('[AutomixModels] native separation timed out, asking it to stop');
-                onAbort();
-                resolve(null);
-            }, timeoutMs);
-        });
-        const signal = options.signal;
-        const aborted = signal
-            ? new Promise<null>((resolve) => {
-                guard.onSignal = () => {
-                    onAbort();
-                    resolve(null);
-                };
-                if (signal.aborted) guard.onSignal();
-                else signal.addEventListener('abort', guard.onSignal, { once: true });
-            })
-            : null;
-        const result = aborted ? await Promise.race([run, deadline, aborted]) : await Promise.race([run, deadline]);
-        return result;
-    } finally {
-        if (guard.timer !== null) clearTimeout(guard.timer);
-        if (guard.onSignal) options.signal?.removeEventListener('abort', guard.onSignal);
-    }
-};
-
-/** 把原生回来的四（或更少）轨解成波形；没请求的轨给空数组。 */
-const readStems = (result: NativeStemResult): NativeStems => {
-    const pick = (name: string) => {
-        const stem = name in result.stems ? result.stems[name] : undefined;
-        if (!stem) return { left: new Float32Array(0), right: new Float32Array(0) };
-        return { left: decodeChunk(stem.left), right: decodeChunk(stem.right) };
-    };
-    return {
-        drums: pick('drums'),
-        bass: pick('bass'),
-        other: pick('other'),
-        vocals: pick('vocals'),
-    };
-};
-
-/**
- * 原生分离一首歌，**音频由原生按地址自己取**。
- *
- * ★ 这是安卓上唯一可行的整曲分离路径。
- *
- * 上面那个 separateStemsNative 要把整首歌的 PCM 以 base64 过桥。一首 4 分钟
- * 44.1kHz 立体声的歌约 42M 样本，base64 之后近 60MB —— 桥扛不住，
- * byte[] → base64 → 整份 JSON 的序列化也会把内存放大到撞穿堆。
- *
- * 所以整曲一律走这条：给一个路径或地址，原生自己拉流、解码、推理，
- * 只把结果（请求的那几轨，仍是 base64）交回来。
- *
- * @param url 本地绝对路径，或 http(s) 地址。
- */
-export const separateStemsNativeFromUrl = async (
-    url: string,
-    options: NativeStemOptions = {},
-): Promise<NativeStems | null> => {
-    if (!isNativeModelsAvailable()) return null;
-    if (!url) return null;
-    // 首次用到才把权重从 assets 拷出来：界面上的开关不等这一次拷贝。
-    if (!present.scnet && !(await installModel(STEM_MODEL))) return null;
-    try {
-        const plugin = NativeAutomix as unknown as {
-            separateStemsFromUrl?: (options: {
-                url: string;
-                stems?: string;
-                startSeconds?: number;
-                seconds?: number;
-            }) => Promise<NativeStemResult>;
-        };
-        if (typeof plugin.separateStemsFromUrl !== 'function') return null;
-        const run = plugin.separateStemsFromUrl({
-            url,
-            ...(options.stems?.length ? { stems: options.stems.join(',') } : {}),
-            ...(options.startSeconds !== undefined ? { startSeconds: options.startSeconds } : {}),
-            ...(options.seconds !== undefined ? { seconds: options.seconds } : {}),
-        });
-        const result = await withDeadline(run, options, () => { void cancelNativeSeparation(); });
-        return result ? readStems(result) : null;
-    } catch (error) {
-        console.warn('[AutomixModels] native separation from URL failed', error);
-        return null;
-    }
-};
-
-/**
- * 原生分离一段立体声。
- *
- * `left`/`right` 长度必须一致；返回的四轨与输入等长（没请求的轨是空数组）。
- * 原生不可用时返回 null（调用方应回退到它原本的路径）。
- */
-export const separateStemsNative = async (
-    left: Float32Array,
-    right: Float32Array,
-    options: NativeStemOptions = {},
-): Promise<NativeStems | null> => {
-    if (!isNativeModelsAvailable()) return null;
-    if (left.length !== right.length || left.length === 0) return null;
-    // 首次用到才落盘（约 108MB）；已经就绪就不重复问。
-    if (!present.scnet && !(await installModel(STEM_MODEL))) return null;
-    try {
-        const run = NativeAutomix.separateStems({
-            left: encodeChunk(left),
-            right: encodeChunk(right),
-            ...(options.stems?.length ? { stems: options.stems.join(',') } : {}),
-        });
-        const result = await withDeadline(run, options, () => { void cancelNativeSeparation(); });
-        return result ? readStems(result) : null;
-    } catch (error) {
-        console.warn('[AutomixModels] native separation failed', error);
-        return null;
     }
 };
 
@@ -840,7 +647,8 @@ export const separateDrumBandsNativeFromUrl = async (
                 new Promise<null>((resolve) => {
                     deadline.id = setTimeout(() => {
                         console.warn('[AutomixModels] drum stem block timed out, asking it to stop');
-                        void cancelNativeSeparation();
+                        // 只停分轨这一条：同一时刻可能还有整曲分析在跑，别一起带走。
+                        void cancelNativeSeparation('stems');
                         resolve(null);
                     }, perBlockTimeoutMs);
                 }),

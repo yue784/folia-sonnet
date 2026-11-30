@@ -2,6 +2,7 @@ import { startTransition, useEffect, useState } from 'react';
 import { clearCacheByCategory, getCacheUsageByCategory } from '../../../services/db';
 import { clearBalanceRuntime } from '../../../services/volumeBalance/balanceRecords';
 import { forgetSettledDrumHits } from '../../../services/analysis/drumHits';
+import { resetSeparationCache } from '../../../services/automix/nativeSeparation';
 import { clearMvMatchCache, clearMvMediaCacheBytes, readMvMediaCacheBytes, readMvMatchCacheBytes } from '../../../stores/useBilibiliMvStore';
 import type { CacheCategory } from './pages/settingsPageContext';
 
@@ -114,7 +115,11 @@ export const useCacheUsagePanel = (activeTab: 'help' | 'options') => {
             await clearCacheByCategory(category);
         }
         // The drum hits' memory of which tracks are stored goes with the stored analyses.
-        if (category === 'analysis') forgetSettledDrumHits();
+        if (category === 'analysis') {
+            forgetSettledDrumHits();
+            // 门面那两份「按音频身份」的频带/包络也在内存里，一起清掉才算清干净。
+            resetSeparationCache();
+        }
         await fetchCacheUsage();
         setIsCleaning(null);
     };

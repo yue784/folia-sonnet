@@ -14,7 +14,7 @@ import { whyNotTheSong } from '../wholeSongCheck';
 import { getPlaybackAnalysisTarget } from '../playbackRecovery/representationRegistry';
 import { isCacheableAudioResponse } from '../playbackRecovery/mediaCacheGuard';
 import { getPrefetchedData, isUrlValid, warmupSongAudio } from '../prefetchService';
-import { isNativeModelsAvailable } from '../automix/nativeModels';
+import { separationAvailable } from '../automix/nativeSeparation';
 import { cacheNativeMediaFromUrl, hasNativeMediaCache, readNativeMediaCacheUrl } from '../mediaCacheStore';
 import { getSongResourceCacheKey } from '../onlineMusic/resourceKeys';
 import { useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
@@ -166,7 +166,7 @@ const readStreamedTrackBytes = async (song: SongResult): Promise<ArrayBuffer | n
          *
          * 失败就返回 null，走原来的 fetch —— 桌面端那条路一直是对的，别动它。
          */
-        if (isNativeModelsAvailable() && await hasNativeMediaCache()) {
+        if (separationAvailable() && await hasNativeMediaCache()) {
             const cacheKey = getSongResourceCacheKey('audio', song);
             const stored = await cacheNativeMediaFromUrl(cacheKey, url, MAX_STREAM_CACHE_BYTES, song.durationMs);
             if (stored) {
@@ -253,7 +253,7 @@ const readTrackBytes = async (song: SongResult, key: string, representation: Pla
  * 直接塞给原生会解不出东西。导出它而不是复制一份，免得两条链以后又对不上。
  */
 export const resolveNativeAudioUrl = async (song: SongResult): Promise<string | null> => {
-    if (!isNativeModelsAvailable()) return null;
+    if (!separationAvailable()) return null;
     /*
      * 本地曲目：原生那台 127.0.0.1 的音频服务按 ref 给回环地址。
      *
@@ -373,7 +373,7 @@ const resolveTrackBeats = async (
          * 而它本来就不靠 GPU（权重和推理都在原生侧）。这条判断写在这里会把原生
          * 这条唯一的退路也一起挡掉，真机上就是「设置里开着，画面上什么都不动」。
          */
-        if (!isNativeModelsAvailable() && (typeof navigator === 'undefined' || !('gpu' in navigator))) {
+        if (!separationAvailable() && (typeof navigator === 'undefined' || !('gpu' in navigator))) {
             note = 'no WebGPU in this renderer';
             return null;
         }
@@ -394,7 +394,7 @@ const resolveTrackBeats = async (
      * 都拿不到时返回 null，调用方退回「JS 解码 + 传样本」。
      */
     const nativeSourceUrl = async (): Promise<string | null> => {
-        if (!isNativeModelsAvailable()) return null;
+        if (!separationAvailable()) return null;
         const ref = (song as { nativeAudioRef?: string }).nativeAudioRef;
         if (ref) {
             const localUrl = await nativeAudioUrlForRef(ref);
@@ -486,7 +486,7 @@ const resolveTrackBeats = async (
             source: 'none',
             // 安卓这条路不该再落到这里：原生分支在 canRunBeatThis 之前就返回了。真到了，
             // 说明原生那一步没给出结果，日志里的 [BeatGrid] 那几行才是原因。
-            note: isNativeModelsAvailable() ? 'native beat analysis produced no beats (see [BeatGrid] log)' : 'not the desktop app',
+            note: separationAvailable() ? 'native beat analysis produced no beats (see [BeatGrid] log)' : 'not the desktop app',
             trackScale: 1,
         };
     }

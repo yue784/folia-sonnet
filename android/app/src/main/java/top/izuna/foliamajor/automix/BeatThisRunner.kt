@@ -303,26 +303,34 @@ object BeatThisRunner {
      */
     fun drumBands(mono: FloatArray, cancelled: (() -> Boolean)? = null): Array<FloatArray> {
         val mel = melSpectrogram(mono)
-        if (mel.frames <= 0) return Array(3) { FloatArray(0) }
+        val nothing = Array(3) { FloatArray(0) }
+        if (mel.frames <= 0) return nothing
         val centres = melBandCentres()
+        val bands = Array(3) { FloatArray(mel.frames) }
         // 边界见 DrumBandEdges：与 Web 一致，snare（<4000）与 hat（>=6000）之间的 4–6 kHz 不属于任何一条带。
-        return Array(3) { kind ->
+        for (kind in 0 until 3) {
             val picked = DrumBandEdges.pickBands(centres, kind)
-            val track = FloatArray(mel.frames)
-            if (picked.isNotEmpty()) {
-                for (frame in 0 until mel.frames) {
-                    // 三条频带各扫一遍整曲：后台时每 2048 帧让一次，并允许中途取消。
-                    if (frame and 2047 == 0) {
-                        if (cancelled?.invoke() == true) return@Array FloatArray(0)
-                        AutomixLoad.yieldPoint()
-                    }
-                    var sum = 0f
-                    for (band in picked) sum += mel.data[frame * N_MELS + band]
-                    track[frame] = sum / picked.size
+            if (picked.isEmpty()) continue
+            val track = bands[kind]
+            for (frame in 0 until mel.frames) {
+                // 三条频带各扫一遍整曲：后台时每 2048 帧让一次，并允许中途取消。
+                if (frame and 2047 == 0) {
+                    /*
+                     * 取消就**整体**作废，不是只空当前这一条。
+                     *
+                     * 只空当前条会交回「kick 是满的、snare/hat 全零」的半截结果：调用方按
+                     * `bands[0].size` 取帧数，看到的是非零，就会把它当成一次完整的分析结果
+                     * 缓存起来 —— 鼓面从此只剩底鼓，切样式也不恢复。
+                     */
+                    if (cancelled?.invoke() == true) return nothing
+                    AutomixLoad.yieldPoint()
                 }
+                var sum = 0f
+                for (band in picked) sum += mel.data[frame * N_MELS + band]
+                track[frame] = sum / picked.size
             }
-            track
         }
+        return bands
     }
 
     /** 每个 mel 带的中心频率，与 Web 侧 `melBandCentresHz()` 同一条公式。 */

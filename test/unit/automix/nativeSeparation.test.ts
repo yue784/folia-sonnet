@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // test/unit/automix/nativeSeparation.test.ts
-// 推理门面的契约：同地址只跑一次、失败不留表、换地址各算一次、上限内留最近用过的两条。
+// 推理门面的契约：同一份音频只跑一次、失败不留表、换音频各算一次、上限内留最近用过的两条、
+// 取消按类透传。
 //
 // 这几个行为直接决定「全效果一起打开时同一首歌解码/频谱被算几遍」——门面退化成直通，
 // 负载就回到每个消费者各跑一遍的旧状态，而界面上看不出任何差别。
 
-const calls = { mix: 0, envelopes: 0, stems: 0, drumStem: 0, cancel: 0 };
+const calls = { mix: 0, envelopes: 0, drumStem: 0, cancel: 0 };
+const cancels: string[] = [];
 const answers: { mix: (string | null)[]; envelopes: (string | null)[] } = { mix: [], envelopes: [] };
 
 const drumBands = (seconds = 240) => ({
@@ -42,10 +44,6 @@ vi.mock('@/services/automix/nativeModels', () => ({
         if (next === null) return null;
         return next ? musicEnvelopes(Number(next)) : musicEnvelopes();
     }),
-    separateStemsNativeFromUrl: vi.fn(async () => {
-        calls.stems += 1;
-        return null;
-    }),
     separateDrumBandsNativeFromUrl: vi.fn(async (
         _url: string,
         _onBlock: (block: unknown) => void,
@@ -54,14 +52,14 @@ vi.mock('@/services/automix/nativeModels', () => ({
         calls.drumStem += 1;
         return { seconds: 11, cancelled: false, done: false };
     }),
-    cancelNativeSeparation: vi.fn(async () => {
+    cancelNativeSeparation: vi.fn(async (scope = 'all') => {
         calls.cancel += 1;
+        cancels.push(scope);
     }),
 }));
 
 const {
     cancelSeparation,
-    forgetSeparation,
     requestDrumStemBands,
     requestMixDrumBands,
     requestMusicEnvelopes,
@@ -74,6 +72,7 @@ describe('推理门面', () => {
         calls.mix = 0;
         calls.envelopes = 0;
         calls.cancel = 0;
+        cancels.length = 0;
         answers.mix = [];
         answers.envelopes = [];
         resetSeparationCache();
@@ -102,6 +101,19 @@ describe('推理门面', () => {
     it('换地址各算一次', async () => {
         await requestMixDrumBands('/media/a.mp3');
         await requestMixDrumBands('/media/b.mp3');
+        expect(calls.mix).toBe(2);
+    });
+
+    it('同一份音频换了签名/时效参数，仍然命中同一次结果', async () => {
+        // 直链每次重新解析都换 `expires` / `sign`，路径与音质档位不变 —— 这是同一个音频。
+        await requestMixDrumBands('https://cdn.example/song/42.m4s?level=2&expires=100&sign=aaa');
+        await requestMixDrumBands('https://cdn.example/song/42.m4s?level=2&expires=999&sign=bbb');
+        expect(calls.mix).toBe(1);
+    });
+
+    it('音质档位变了就是另一份音频，要重算', async () => {
+        await requestMixDrumBands('https://cdn.example/song/42.m4s?level=2&sign=aaa');
+        await requestMixDrumBands('https://cdn.example/song/42.m4s?level=3&sign=aaa');
         expect(calls.mix).toBe(2);
     });
 
@@ -139,13 +151,6 @@ describe('推理门面', () => {
         expect(second).toBe(first);
     });
 
-    it('忘掉某个地址后要重算', async () => {
-        await requestMixDrumBands('/media/d.mp3');
-        forgetSeparation('/media/d.mp3');
-        await requestMixDrumBands('/media/d.mp3');
-        expect(calls.mix).toBe(2);
-    });
-
     it('鼓轨分块是流式的，不经过缓存（复用由 stemRun 的听众模型负责）', async () => {
         const blocks: unknown[] = [];
         const outcome = await requestDrumStemBands('/media/e.mp3', (block) => blocks.push(block), { chunkSeconds: 11 });
@@ -154,19 +159,17 @@ describe('推理门面', () => {
         expect(blocks).toEqual([]);
     });
 
-    it('取消只走一个入口', async () => {
+    it('取消按类透传：说停哪一类就只传哪一类', async () => {
         await cancelSeparation();
-        expect(calls.cancel).toBe(1);
+        await cancelSeparation('stems');
+        await cancelSeparation('analyses');
+        expect(cancels).toEqual(['all', 'stems', 'analyses']);
     });
 
-    it('分轨侧叫停时，只有分轨真的在跑才下发（不掐掉别人的分析）', async () => {
-        // 此刻没有分轨任务：这条取消不该碰原生，否则会把同一时刻在跑的混音鼓点带走。
-        await cancelSeparation('stems');
-        expect(calls.cancel).toBe(0);
-        // 分轨起来之后再叫停，就该下发。
-        const running = requestDrumStemBands('/media/g.mp3', () => {}, {});
-        await cancelSeparation('stems');
-        expect(calls.cancel).toBe(1);
-        await running;
+    it('清分析缓存后，同一份音频要重算', async () => {
+        await requestMixDrumBands('/media/f.mp3');
+        resetSeparationCache();
+        await requestMixDrumBands('/media/f.mp3');
+        expect(calls.mix).toBe(2);
     });
 });

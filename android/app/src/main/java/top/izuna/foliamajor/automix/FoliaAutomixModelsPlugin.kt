@@ -82,23 +82,32 @@ class FoliaAutomixModelsPlugin : Plugin() {
     }
 
     /**
-     * 取消的世代号。
+     * 取消的世代号，**按类各一条**。
      *
-     * 原来是一个 `AtomicBoolean`：取消置 true，每个任务开头置 false。
-     * 这在「一趟还没停、下一趟已经开跑」时是错的 —— 新任务把标记清掉，旧任务在它的
-     * 窗口边界上永远看不到取消，于是一路算到底；而单线程池会把新任务排在那之后。
-     * 用户看到的就是「第一块之后再也不动」。
+     * 最早是一个 `AtomicBoolean`：取消置 true，每个任务开头置 false。这在「一趟还没停、
+     * 下一趟已经开跑」时是错的 —— 新任务把标记清掉，旧任务在窗口边界上永远看不到取消，
+     * 于是一路算到底。改成世代号后，取消只让当前这一代作废，新任务拿新一代，互不影响。
      *
-     * 改成世代号：取消只让**当前这一代**作废，新任务拿到的是新一代，
-     * 老任务无论在哪一步检查都会看到自己的代号过期，各自收尾，互不影响。
+     * 但一条世代号是**全局**的：整曲包络的看门狗一叫停，正在跑的混音鼓点分析也跟着作废。
+     * 「全效果一起开」时这不是偶发，是常态 —— 鼓面从此不动，日志里只剩包络自己的超时。
+     * 所以按两类任务各留一条：分轨（慢、按窗口）与分析（快、一次出结果）互不牵连。
+     * 原生这边是唯一能真正分车道的地方；JS 侧无论怎么判断，下发下去都是全局的。
      */
-    private val cancelGeneration = java.util.concurrent.atomic.AtomicInteger(0)
+    private val stemGeneration = java.util.concurrent.atomic.AtomicInteger(0)
+    private val analysisGeneration = java.util.concurrent.atomic.AtomicInteger(0)
 
     /** 这一代还算数吗。 */
-    private fun expired(generation: Int): Boolean = cancelGeneration.get() != generation
+    private fun stemsExpired(generation: Int): Boolean = stemGeneration.get() != generation
+    private fun analysesExpired(generation: Int): Boolean = analysisGeneration.get() != generation
+
+    /** 作废两条车道：卸载、销毁、关总闸这类「全都要停」的场合。 */
+    private fun cancelEveryLane() {
+        stemGeneration.incrementAndGet()
+        analysisGeneration.incrementAndGet()
+    }
 
     override fun handleOnDestroy() {
-        cancelGeneration.incrementAndGet()
+        cancelEveryLane()
         // 那 20MB 的单声道缓存只是给「同一首歌的下一次分析」备的，插件都没了就还回去。
         TrackPcmDecoder.clearMonoCache()
         worker.shutdownNow()
@@ -106,7 +115,6 @@ class FoliaAutomixModelsPlugin : Plugin() {
         super.handleOnDestroy()
     }
 
-    /** 让正在跑的推理在下一个窗口边界停下来。没有在跑也安全（下一代由下一次请求开启）。 */
     /**
      * 开/关 ONNX 推理（issue #401）。默认关着。
      *
@@ -119,7 +127,7 @@ class FoliaAutomixModelsPlugin : Plugin() {
         inferenceEnabled = enabled
         if (!enabled) {
             // 主动释放：把两个 Runner 的会话与缓存权重放掉，并停掉在跑的那一趟。
-            cancelGeneration.incrementAndGet()
+            cancelEveryLane()
             runCatching { BeatThisRunner.close() }
             runCatching { ScnetRunner.release() }
         }
@@ -128,11 +136,25 @@ class FoliaAutomixModelsPlugin : Plugin() {
         call.resolve(result)
     }
 
+    /**
+     * 让正在跑的推理在下一个窗口边界停下来。没有在跑也安全（下一代由下一次请求开启）。
+     *
+     * `scope` 决定停哪一类：`stems`（分轨，慢）/ `analyses`（分析，快）/ 不传（都停）。
+     * 调用方只停自己那一类，别把同一时刻别人在跑的任务顺手带走。
+     */
     @PluginMethod
     fun cancelAutomix(call: PluginCall) {
-        cancelGeneration.incrementAndGet()
-        // 取消基本总跟着切歌：这首歌的 PCM 不会再用了，先释放。
-        TrackPcmDecoder.clearMonoCache()
+        val scope = call.getString("scope")
+        when (scope) {
+            "stems" -> stemGeneration.incrementAndGet()
+            "analyses" -> analysisGeneration.incrementAndGet()
+            else -> cancelEveryLane()
+        }
+        /*
+         * PCM 缓存只在「整首歌都不再需要」时释放：切歌、销毁、关总闸都走 all / stems。
+         * 只作废分析时不碰它 —— 看门狗下一拍就要重算，重解码 42 MB 只是白白更慢。
+         */
+        if (scope != "analyses") TrackPcmDecoder.clearMonoCache()
         call.resolve(JSObject().put("ok", true))
     }
 
@@ -311,7 +333,7 @@ class FoliaAutomixModelsPlugin : Plugin() {
         val context: Context = context
         worker.execute {
             try {
-                val generation = cancelGeneration.get()
+                val generation = analysisGeneration.get()
                 AutomixLoad.applyThreadPriority()
                 val started = System.currentTimeMillis()
                 val file = AutomixModels.ensureLocal(context, AutomixModels.BEAT_THIS)
@@ -333,10 +355,10 @@ class FoliaAutomixModelsPlugin : Plugin() {
                     maxSeconds = fastSeconds,
                     allowCache = false,
                 )
-                if (head != null && !expired(generation)) {
+                if (head != null && !analysesExpired(generation)) {
                     BeatThisRunner.analyze(
                         mono = head,
-                        cancelled = { expired(generation) },
+                        cancelled = { analysesExpired(generation) },
                         onChunk = { beats, upTo -> emitBeatChunk(beats, upTo, final = false) },
                     )
                 }
@@ -349,7 +371,7 @@ class FoliaAutomixModelsPlugin : Plugin() {
                 reportBeatProgress("decode", 1f)
                 val result = BeatThisRunner.analyze(
                     mono = mono,
-                    cancelled = { expired(generation) },
+                    cancelled = { analysesExpired(generation) },
                     onProgress = { stage, percent -> reportBeatProgress(stage, percent) },
                     onChunk = { beats, upTo -> emitBeatChunk(beats, upTo, final = false) },
                 )
@@ -404,13 +426,13 @@ class FoliaAutomixModelsPlugin : Plugin() {
         val context: Context = context
         worker.execute {
             try {
-                val generation = cancelGeneration.get()
+                val generation = analysisGeneration.get()
                 AutomixLoad.applyThreadPriority()
                 val started = System.currentTimeMillis()
                 // 与节拍分析共用同一条 22.05k 单声道：同一首歌紧跟在前者之后调用时直接命中缓存。
                 val mono = TrackPcmDecoder.decodeMono(context, url)
                     ?: return@execute call.reject("无法解码音频: $url")
-                val bands = BeatThisRunner.drumBands(mono) { expired(generation) }
+                val bands = BeatThisRunner.drumBands(mono) { analysesExpired(generation) }
                 val frames = if (bands.isEmpty()) 0 else bands[0].size
                 android.util.Log.i(
                     "Automix",
@@ -472,7 +494,6 @@ class FoliaAutomixModelsPlugin : Plugin() {
         val context: Context = context
         envelopeWorker.execute {
             try {
-                val generation = cancelGeneration.get()
                 AutomixLoad.applyThreadPriority()
                 val started = System.currentTimeMillis()
                 val pcm = TrackPcmDecoder.decode(context, url, targetRate = FAST_ENVELOPE_RATE)
@@ -655,11 +676,11 @@ class FoliaAutomixModelsPlugin : Plugin() {
             var blocks = 0
             var reachedEnd = false
             try {
-                val generation = cancelGeneration.get()
+                val generation = stemGeneration.get()
                 AutomixLoad.applyThreadPriority()
                 val started = System.currentTimeMillis()
                 ensureStemEngine(context)
-                while (!reachedEnd && from < maxSeconds && blocks < maxBlocks && !expired(generation)) {
+                while (!reachedEnd && from < maxSeconds && blocks < maxBlocks && !stemsExpired(generation)) {
                     val decoded = TrackPcmDecoder.decodeRange(context, url, from, chunkSeconds)
                         ?: break
                     if (decoded.samples <= 0) break
@@ -678,14 +699,14 @@ class FoliaAutomixModelsPlugin : Plugin() {
                             decoded.right,
                             // drums[, bass, other, vocals]
                             stems = if (withEnvelopes) listOf(0, 1, 2, 3) else listOf(0),
-                        ) { expired(generation) }
+                        ) { stemsExpired(generation) }
                     }
                     val drums = separated?.get("drums")
                     val drumsUsable = drums != null && drums.isNotEmpty() && drums[0].isNotEmpty()
                     // 鼓轨空了就没有鼓点可挑；但包络仍值得交回（这首歌可能只是没有鼓）。
                     if (!drumsUsable && !withEnvelopes && !silent) break
                     val mono = if (drumsUsable && drums != null) downmixHalf(drums) else FloatArray(0)
-                    val bands: Array<FloatArray> = if (mono.isEmpty()) emptyArray() else BeatThisRunner.drumBands(mono) { expired(generation) }
+                    val bands: Array<FloatArray> = if (mono.isEmpty()) emptyArray() else BeatThisRunner.drumBands(mono) { stemsExpired(generation) }
                     val frames = if (bands.isEmpty()) 0 else bands[0].size
                     val until = from + decoded.samples.toDouble() / ScnetRunner.SAMPLE_RATE
                     if (frames > 0 || withEnvelopes) {
@@ -740,7 +761,7 @@ class FoliaAutomixModelsPlugin : Plugin() {
                         .put("blocks", blocks)
                         .put("seconds", from)
                         .put("done", reachedEnd)
-                        .put("cancelled", expired(generation)),
+                        .put("cancelled", stemsExpired(generation)),
                 )
             } catch (error: Throwable) {
                 /*
@@ -1005,7 +1026,7 @@ class FoliaAutomixModelsPlugin : Plugin() {
         val seconds = call.getDouble("seconds")
         worker.execute {
             try {
-                val generation = cancelGeneration.get()
+                val generation = stemGeneration.get()
                 val started = System.currentTimeMillis()
                 val decoded = TrackPcmDecoder.decode(context, url)
                     ?: return@execute call.reject("无法解码音频: $url")
@@ -1070,13 +1091,13 @@ class FoliaAutomixModelsPlugin : Plugin() {
                     notifyListeners("modelProgress", event)
                 }
             },
-            cancelled = { expired(generation) },
+            cancelled = { stemsExpired(generation) },
         )
         android.util.Log.i(
             "Automix",
             "scnet: ${decoded.samples} 样本 [${from}, ${to}) -> ${result.stems.keys}，" +
                 "耗时 ${System.currentTimeMillis() - started}ms" +
-                if (expired(generation)) "（已取消，交回算完的部分）" else "",
+                if (stemsExpired(generation)) "（已取消，交回算完的部分）" else "",
         )
 
         val encoded = JSObject()
@@ -1095,7 +1116,7 @@ class FoliaAutomixModelsPlugin : Plugin() {
                 // 这一段的长度，不是整首的：取消时会更短，调用方按 fromSample 拼。
                 .put("samples", result.stems.values.firstOrNull()?.get(0)?.size ?: 0)
                 .put("fromSample", result.fromSample)
-                .put("cancelled", expired(generation)),
+                .put("cancelled", stemsExpired(generation)),
         )
     }
 
@@ -1114,14 +1135,14 @@ class FoliaAutomixModelsPlugin : Plugin() {
         val context: Context = context
         worker.execute {
             try {
-                val generation = cancelGeneration.get()
+                val generation = analysisGeneration.get()
                 val mono = decodeFloats(encoded) ?: return@execute call.reject("samples 不是 float32 数组")
 
                 val file = AutomixModels.ensureLocal(context, AutomixModels.BEAT_THIS)
                 BeatThisRunner.ensureLoaded(file)
                 val started = System.currentTimeMillis()
                 // 命名参数：末尾那个 lambda 是 onChunk，不是 cancelled。
-                val result = BeatThisRunner.analyze(mono, cancelled = { expired(generation) })
+                val result = BeatThisRunner.analyze(mono, cancelled = { analysesExpired(generation) })
                 android.util.Log.i(
                     "Automix",
                     "beat_this: ${mono.size} 样本 -> ${result.beats.size} 个拍点，" +
@@ -1173,7 +1194,7 @@ class FoliaAutomixModelsPlugin : Plugin() {
         val stems = parseStems(call.getString("stems"))
         worker.execute {
             try {
-                val generation = cancelGeneration.get()
+                val generation = stemGeneration.get()
                 val left = decodeFloats(leftEncoded) ?: return@execute call.reject("left 不是 float32 数组")
                 val right = decodeFloats(rightEncoded) ?: return@execute call.reject("right 不是 float32 数组")
                 val started = System.currentTimeMillis()
