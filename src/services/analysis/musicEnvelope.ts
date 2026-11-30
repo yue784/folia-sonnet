@@ -1,5 +1,5 @@
 import { getFromCache, saveToCache } from '../db';
-import { analyzeMusicEnvelopesNativeFromUrl, cancelNativeSeparation } from '../automix/nativeModels';
+import { cancelSeparation, requestMusicEnvelopes } from '../automix/nativeSeparation';
 import { MUSIC_ENVELOPE_PREFIX } from './beatGridKeys';
 import { joinStemRun, stemRunReached } from './stemRun';
 
@@ -819,7 +819,7 @@ export const pumpMusicEnvelope = (nowMs: number): void => {
         if (runStartedAt > 0 && nowMs - runStartedAt > RUN_WATCHDOG_MS) {
             console.warn(`[MusicEnvelope] ${item.key}: no block for ${Math.round(RUN_WATCHDOG_MS / 1000)}s, restarting the separation`);
             runStartedAt = 0;
-            void cancelNativeSeparation();
+            void cancelSeparation('stems');
         }
         return;
     }
@@ -892,7 +892,7 @@ export const loadTrackMusicEnvelope = async (
         ? coveredSeconds(stored) >= (span > 0 ? span - END_TOLERANCE_SEC : 0) && stored.bass.length > 0
         : false;
     if (!curvesWhole) {
-        const baseline = await analyzeMusicEnvelopesNativeFromUrl(url);
+        const baseline = await requestMusicEnvelopes(url);
         if (baseline && baseline.frames > 0) {
             ingestMusicEnvelope(key, {
                 fps: baseline.fps,
@@ -958,7 +958,7 @@ export const prewarmMusicEnvelope = async (
     if (stored && stored.bass.length > 0 && stored.until === undefined) return false;
     prewarming.add(key);
     try {
-        const baseline = await analyzeMusicEnvelopesNativeFromUrl(url);
+        const baseline = await requestMusicEnvelopes(url);
         if (!baseline || baseline.frames <= 0) return false;
         ingestMusicEnvelope(key, {
             fps: baseline.fps,

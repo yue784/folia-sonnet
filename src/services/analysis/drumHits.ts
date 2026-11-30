@@ -16,7 +16,7 @@ import { HTDEMUCS_GPU_SEGMENT, gpuStemsOnScreenUsable } from './beatThisGpu';
 import { modelCanRun } from './modelAvailability';
 import { decodeAtRate } from './trackAudio';
 import { decodeTrackAtRate } from './trackBytes';
-import { analyzeDrumBandsNativeFromUrl, cancelNativeSeparation, isNativeModelsAvailable } from '../automix/nativeModels';
+import { cancelSeparation, requestMixDrumBands, separationAvailable } from '../automix/nativeSeparation';
 import { joinStemRun } from './stemRun';
 import { waitForForeground } from '../../utils/foregroundYield';
 
@@ -75,7 +75,7 @@ export const DRUM_HITS_TASK = 'drum hits';
  * 在手机上启动一条追不上的慢路径。
  */
 export const canRunDrumStem = (): boolean => {
-    if (isNativeModelsAvailable()) return false;
+    if (separationAvailable()) return false;
     return typeof window !== 'undefined'
         && typeof window.electron?.getHtdemucsGpuWeights === 'function'
         && typeof navigator !== 'undefined' && 'gpu' in navigator
@@ -523,7 +523,7 @@ const loadMixDrumHits = async (
      */
     if (nativeUrl) {
         setDrumStage(key, 'decode');
-        const native = await analyzeDrumBandsNativeFromUrl(nativeUrl);
+        const native = await requestMixDrumBands(nativeUrl);
         if (native && stemTrackWanted(key)) {
             setDrumStage(key, 'pick');
             /*
@@ -695,7 +695,7 @@ const refineDrumHitsWithStem = (key: string, url: string, startFrom = 0): Promis
                 const expected = frames / block.fps;
                 if (block.fromSec - expected > 0.5 || expected - block.fromSec > 0.5) {
                     console.info(`[DrumHits] ${key}: drum stem block at ${block.fromSec.toFixed(1)}s does not follow ${expected.toFixed(1)}s, stopping`);
-                    void cancelNativeSeparation();
+                    void cancelSeparation('stems');
                     return;
                 }
                 const next: DrumBands = [
@@ -751,7 +751,7 @@ const refineDrumHitsWithStem = (key: string, url: string, startFrom = 0): Promis
 };
 
 /** 安卓上鼓点从混音频带取（见 `loadMixDrumHits`），缓存也分开存，免得和真分轨的结果混用。 */
-const usesMixBands = (): boolean => isNativeModelsAvailable();
+const usesMixBands = (): boolean => separationAvailable();
 
 /**
  * A track's drum analysis from the cache only, never separated (智能动感模式's `cached`). Once it is

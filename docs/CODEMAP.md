@@ -17,12 +17,12 @@
 | test/dev | 1024+ |
 | library | 256+ |
 | services | 256+ |
+| 其他 | 256+ |
 | backend/electron | 128+ |
+| src (其他) | 128+ |
 | utils | 128+ |
 | hooks | 64+ |
-| src (其他) | 64+ |
-| 其他 | 64+ |
-| stores | 32+ |
+| stores | 64+ |
 | types | 16+ |
 | i18n | 8+ |
 | workers | 4+ |
@@ -35,38 +35,47 @@
 | --- | --- |
 | 1024+ | `src/types.ts` |
 | 256+ | `src/types/onlineMusic.ts` |
+| 128+ | `src/components/modal/settings/kit/index.ts` |
+| 128+ | `src/components/ui/index.ts` |
 | 128+ | `src/stores/usePlaybackStore.ts` |
+| 128+ | `src/stores/useStatusMessageStore.ts` |
 | 128+ | `src/types/ponder.ts` |
 | 128+ | `src/utils/appPlaybackGuards.ts` |
+| 64+ | `dev/probes/definition.ts` |
 | 64+ | `src/components/command-palette/types.ts` |
-| 64+ | `src/components/modal/settings/kit/index.ts` |
 | 64+ | `src/components/visualizer/definition.ts` |
 | 64+ | `src/i18n/config.ts` |
 | 64+ | `src/library/core/collection/collection.contract.ts` |
 | 64+ | `src/library/core/suite/suite.contract.ts` |
 | 64+ | `src/mods/folium/contract.ts` |
+| 64+ | `src/platform/runtime.ts` |
 | 64+ | `src/services/db.ts` |
 | 64+ | `src/services/onlineMusic/omni.ts` |
+| 64+ | `src/services/onlineMusic/providerRegistry.ts` |
+| 64+ | `src/services/onlineMusic/songMetadata.ts` |
+| 64+ | `src/stores/motionSignals.ts` |
 | 64+ | `src/stores/useAppViewStore.ts` |
 | 64+ | `src/stores/useAudioSettingsStore.ts` |
 | 64+ | `src/stores/useOnlineProviderAccountStore.ts` |
-| 64+ | `src/stores/useStatusMessageStore.ts` |
+| 64+ | `src/stores/useVisualizerSettingsStore.ts` |
 | 64+ | `src/types/hifi.ts` |
 | 64+ | `src/utils/lyrics/renderHints.ts` |
-| 32+ | `dev/probes/definition.ts` |
-| 32+ | `src/components/command-palette/commandRegistry.ts` |
+| 32+ | `src/components/app/playback/currentSong.ts` |
+| 32+ | `src/components/command-palette/commandFactories.ts` |
 | 32+ | `src/components/modal/settings/kit/kitTheme.ts` |
 | 32+ | `src/components/modal/settings/kit/motion.ts` |
 | 32+ | `src/components/ponder/surfaces/relativeRectStyle.ts` |
 | 32+ | `src/components/ponder/surfaces/surfaceDeclarations.ts` |
 | 32+ | `src/components/visualizer/backgrounds/definition.ts` |
-| 32+ | `src/components/visualizer/colorMix.ts` |
 | 32+ | `src/components/visualizer/hanabi/types.ts` |
 | 32+ | `src/components/visualizer/machi/engine/materials.ts` |
+| 32+ | `src/components/visualizer/nebbia/types.ts` |
+| 32+ | `src/components/visualizer/panelRows.tsx` |
 | 32+ | `src/components/visualizer/registry.tsx` |
 | 32+ | `src/components/visualizer/tuningDefinition.ts` |
 | 32+ | `src/components/visualizer/tuningRegistry.ts` |
 | 32+ | `src/components/visualizer/visualizerSeedHash.ts` |
+| 32+ | `src/components/visualizer/wordColoring.ts` |
 | 32+ | `src/components/wall/layout.ts` |
 | 32+ | `src/components/wall/wallSlots.ts` |
 | 32+ | `src/hooks/useReducedMotionFor.ts` |
@@ -76,25 +85,28 @@
 | 32+ | `src/library/suites/bravais/bravaisConstants.ts` |
 | 32+ | `src/library/suites/bravais/bravaisLayer.ts` |
 | 32+ | `src/mods/types.ts` |
+| 32+ | `src/platform/nativePlugins.ts` |
 | 32+ | `src/services/baseThemes.ts` |
+| 32+ | `src/services/beatFx/beatEffects.ts` |
 | 32+ | `src/services/onlineMusic/failure/onlineFailureCase.ts` |
-| 32+ | `src/services/onlineMusic/providerRegistry.ts` |
-| 32+ | `src/services/onlineMusic/songMetadata.ts` |
-| 32+ | `src/stores/motionSignals.ts` |
 | 32+ | `src/stores/storagePrimitives.ts` |
 | 32+ | `src/stores/useCollectionNavigationStore.ts` |
 | 32+ | `src/stores/usePlayerChromeSettingsStore.ts` |
+| 32+ | `src/stores/useSearchNavigationStore.ts` |
 | 32+ | `src/stores/useSettingsModalStore.ts` |
 | 32+ | `src/stores/useThemeSettingsStore.ts` |
-| 32+ | `src/stores/useVisualizerSettingsStore.ts` |
 | 32+ | `src/types/localLibrary.ts` |
 | 32+ | `src/types/navidrome.ts` |
+| 32+ | `src/types/remoteControl.ts` |
+| 32+ | `src/utils/appPlaybackHelpers.ts` |
 | 32+ | `src/utils/coverUrl.ts` |
 | 32+ | `src/utils/errorText.ts` |
 | 32+ | `src/utils/fontStacks.ts` |
+| 32+ | `src/utils/keyboardTargets.ts` |
 | 32+ | `src/utils/lyricRenderQuality.ts` |
 | 32+ | `src/utils/lyrics/graphemeTiming.ts` |
 | 32+ | `src/utils/lyrics/parserCore.ts` |
+| 32+ | `src/utils/visualizer/colorMix.ts` |
 | 32+ | `test/component/fixtures.ts` |
 
 ## 动态注册点
@@ -107,7 +119,7 @@
 - `dev/probes/accountBehavior.probe.tsx`
 - `dev/probes/activeGridMarker.probe.tsx`
 - `dev/probes/artistEntrance.probe.tsx`
-- `dev/probes/audioEffectGrid.probe.tsx`
+- `dev/probes/audioConsole.probe.tsx`
 - `dev/probes/automixTransitionSwitches.probe.tsx`
 - `dev/probes/bravaisKinds.probe.tsx`
 - `dev/probes/bravaisPerf.probe.tsx`
@@ -122,6 +134,7 @@
 - `dev/probes/gridPanelToggle.probe.tsx`
 - `dev/probes/homeBehavior.probe.tsx`
 - `dev/probes/icuFoliaCompare.probe.tsx`
+- `dev/probes/kineticIdentity.probe.tsx`
 - `dev/probes/lattice.probe.tsx`
 - `dev/probes/latticeExit.probe.tsx`
 - `dev/probes/latticePerformance.probe.tsx`
@@ -129,6 +142,7 @@
 - `dev/probes/latticeTitle.probe.tsx`
 - `dev/probes/latticeTitleExpansion.probe.tsx`
 - `dev/probes/libraryBehavior.probe.tsx`
+- `dev/probes/listeningArchive.probe.tsx`
 - `dev/probes/localFolderIgnore.probe.tsx`
 - `dev/probes/loginAccountTab.probe.tsx`
 - `dev/probes/loginHome.probe.tsx`
@@ -141,9 +155,12 @@
 - `dev/probes/monetPortraitImage.probe.tsx`
 - `dev/probes/monetSubtitleDualRow.probe.tsx`
 - `dev/probes/nativeDragGuard.probe.tsx`
+- `dev/probes/nebbiaQuickSliders.probe.tsx`
 - `dev/probes/nowPlayingToastTransitionBorder.probe.tsx`
 - `dev/probes/pagePonder.probe.tsx`
 - `dev/probes/pendoloSubtitleDualRow.probe.tsx`
+- `dev/probes/platformColumn.probe.tsx`
+- `dev/probes/platformIcons.probe.tsx`
 - `dev/probes/playbackLyricsSettings.probe.tsx`
 - `dev/probes/playerBarModButtons.probe.tsx`
 - `dev/probes/playerBottomBar.probe.tsx`
@@ -153,8 +170,10 @@
 - `dev/probes/ponderPageSurfaces.probe.tsx`
 - `dev/probes/remoteActions.probe.tsx`
 - `dev/probes/sceneHost.probe.tsx`
+- `dev/probes/searchScrollBar.probe.tsx`
 - `dev/probes/settingsHelpActions.probe.tsx`
 - `dev/probes/settingsNavigation.probe.tsx`
+- `dev/probes/sonnetRenderScale.probe.tsx`
 - `dev/probes/subtitleOverlayRows.probe.tsx`
 - `dev/probes/themePark.probe.tsx`
 - `dev/probes/trackTitleNavigator.probe.tsx`
@@ -265,12 +284,16 @@
 - `src/components/visualizer/backgrounds/common/entry.tsx`
 - `src/components/visualizer/backgrounds/latent/entry.tsx`
 - `src/components/visualizer/backgrounds/monet/entry.tsx`
+- `src/components/visualizer/backgrounds/mv/entry.tsx`
 - `src/components/visualizer/backgrounds/nomand/entry.tsx`
+- `src/components/visualizer/backgrounds/particles/entry.tsx`
+- `src/components/visualizer/backgrounds/sonic/entry.tsx`
 - `src/components/visualizer/backgrounds/sora/entry.tsx`
 - `src/components/visualizer/backgrounds/url/entry.tsx`
 
 ### `src/components/visualizer/registry.tsx`
 
+- `src/components/visualizer/blank/entry.tsx`
 - `src/components/visualizer/cadenza/entry.tsx`
 - `src/components/visualizer/cappella/entry.tsx`
 - `src/components/visualizer/claddagh/entry.tsx`
@@ -278,6 +301,7 @@
 - `src/components/visualizer/diorama/entry.tsx`
 - `src/components/visualizer/fume/entry.tsx`
 - `src/components/visualizer/hanabi/entry.tsx`
+- `src/components/visualizer/kinetic/entry.tsx`
 - `src/components/visualizer/lumiere/entry.tsx`
 - `src/components/visualizer/machi/entry.tsx`
 - `src/components/visualizer/metaphor/entry.tsx`
@@ -285,6 +309,7 @@
 - `src/components/visualizer/nebbia/entry.tsx`
 - `src/components/visualizer/partita/entry.tsx`
 - `src/components/visualizer/pendolo/entry.tsx`
+- `src/components/visualizer/prompt/entry.tsx`
 - `src/components/visualizer/sonnet/entry.tsx`
 - `src/components/visualizer/still/entry.tsx`
 - `src/components/visualizer/tempera/entry.tsx`
@@ -295,6 +320,8 @@
 - `src/components/visualizer/backgrounds/latent/tuning.ts`
 - `src/components/visualizer/backgrounds/monet/tuning.ts`
 - `src/components/visualizer/backgrounds/nomand/tuning.ts`
+- `src/components/visualizer/backgrounds/particles/tuning.ts`
+- `src/components/visualizer/backgrounds/sonic/tuning.ts`
 - `src/components/visualizer/backgrounds/sora/tuning.ts`
 - `src/components/visualizer/backgrounds/url/settings.ts`
 - `src/components/visualizer/cadenza/tuning.ts`
@@ -304,6 +331,7 @@
 - `src/components/visualizer/diorama/tuning.ts`
 - `src/components/visualizer/fume/tuning.ts`
 - `src/components/visualizer/hanabi/tuning.ts`
+- `src/components/visualizer/kinetic/tuning.ts`
 - `src/components/visualizer/lumiere/tuning.ts`
 - `src/components/visualizer/machi/tuning.ts`
 - `src/components/visualizer/metaphor/tuning.ts`
@@ -319,6 +347,7 @@
 
 - `src/library/suites/bravais/entry.ts`
 - `src/library/suites/grid/entry.ts`
+- `src/library/suites/rhine/entry.ts`
 - `src/library/suites/tui/entry.ts`
 
 ### `test/unit/visualizer/tuningBundleTransport.test.ts`
@@ -330,6 +359,7 @@
 - `src/components/visualizer/diorama/tuning.ts`
 - `src/components/visualizer/fume/tuning.ts`
 - `src/components/visualizer/hanabi/tuning.ts`
+- `src/components/visualizer/kinetic/tuning.ts`
 - `src/components/visualizer/lumiere/tuning.ts`
 - `src/components/visualizer/machi/tuning.ts`
 - `src/components/visualizer/metaphor/tuning.ts`
@@ -348,19 +378,16 @@
 
 下面这些边的依赖方向本身就是错的：
 
-- D101 `src/stores/useVisualizerSettingsStore.ts` → `src/components/visualizer/registry.tsx`  —— store 不应依赖组件
-- D102 `src/utils/lyrics/lyricMatchSources.ts` → `src/stores/useOnlineProviderAccountStore.ts`  —— 纯变换不应依赖 UI 或状态
+- D110 `src/components/lxmusic/LxAlbumWall.tsx` → `src/services/onlineMusic/lxmusic/lxmusicProvider.ts`  —— 普通调用应经过 omni，不应直连 provider adapter/transport
+- D110 `src/components/lxmusic/LxWorkspace.tsx` → `src/services/onlineMusic/lxmusic/lxmusicProvider.ts`  —— 普通调用应经过 omni，不应直连 provider adapter/transport
+- D110 `src/library/suites/grid/home/Grid3D.tsx` → `src/services/onlineMusic/lxmusic/lxmusicProvider.ts`  —— 普通调用应经过 omni，不应直连 provider adapter/transport
 
 ### 目录归属存疑
 
 这些边命中了规则，但目标模块在运行时根本不含 UI（不传递依赖 react）。
 依赖方向没问题，是文件住在了 UI 目录（`src/components/`、`src/library/` 的 suites / app）下面。修法是移动文件，不是改依赖。
 
-- D190 `src/services/obs/visualSettingsConfig.ts` → `src/components/visualizer/tuningRegistry.ts`
-- D190 `src/services/ponder/pagePonderTarget.ts` → `src/components/modal/settings/navigation/settingsAnchorModel.ts`
-- D190 `src/services/sync/settingsSnapshot.ts` → `src/components/visualizer/tuningRegistry.ts`
-- D190 `src/stores/usePlaybackStore.ts` → `src/components/app/playback/createCoverUrlResolver.ts`
-- D190 `src/stores/useSettingsModalStore.ts` → `src/components/command-palette/pinnedCommandPreferences.ts`
+- D190 `src/services/backgroundMarket/apply.ts` → `src/components/visualizer/backgrounds/monet/imageUpload.ts`
 - D190 `src/stores/useVisualizerSettingsStore.ts` → `src/components/visualizer/tuningRegistry.ts`
 - D190 `src/utils/themeColorMath.ts` → `src/components/visualizer/colorMix.ts`
 

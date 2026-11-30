@@ -1,7 +1,7 @@
 # Folia 总计划书（目标 × 现状 × 问题 × 路线）
 
-> 版本：v1.1（结合当前代码状态修订）· 日期：2026-11-30 · 维护者：[yue784](https://github.com/yue784)
-> 适用分支：`main`（发布基线，= `release/0.8.2-independent` + 6 个解耦提交）· 仓库：[yue784/folia-sonnet](https://github.com/yue784/folia-sonnet)
+> 版本：v1.2（阶段 1 门面落地 + 跨语言常量守底）· 日期：2026-12-01 · 维护者：[yue784](https://github.com/yue784)
+> 适用分支：`main`（发布基线，= `release/0.8.2-independent` + 6 个解耦提交 + 阶段 1 门面提交）· 仓库：[yue784/folia-sonnet](https://github.com/yue784/folia-sonnet)
 > 目标集（本次）：解耦 → 整合重复与清 bug/死代码 → 上游移植适配 → 模块化拆分 → 清冲突与 bug → UI 性能与负载榨干 → 架构优化/低代价替换 → 更优音轨拆分模型调研 → 量化优化与重复调用治理 → 模型替换。
 > 本文件是**作战地图**，不是已执行记录。每一项都写明现状证据、做法、验证、回滚；**不跳真机验证，不自作主张发版**。
 
@@ -31,7 +31,7 @@
 
 ---
 
-## 1.5 本轮已完成（2026-11-30 解耦与模块化，v1.1 新增）
+## 1.5 已完成（v1.1 解耦与模块化 / v1.2 阶段 1 门面）
 
 | 项 | 结果 | 证据 |
 |---|---|---|
@@ -41,12 +41,18 @@
 | 旧口袋访问 | `window.Capacitor.Plugins` 直连 **11 → 0**，改用 `nativePluginIfAvailable`（保留降级语义） | `nativePlugins.ts` 及各调用点 |
 | 顺带修复 | 导出保存取插件可能恒为 null；lanCast 投送入口此前恒为哑（原生已注册，Web 侧没注册过） | commit `c0d11ef`、`9a28b87` |
 | 提交 | 6 个提交，已在 `feat/modular-fixes`，并已并入 `main` | `git log main` |
+| **推理门面（v1.2）** | 新增 `nativeSeparation` 门面：4 个推理入口（整曲分轨 / 鼓轨分块 / 混音鼓点 / 整曲包络）+ 可用性、取消、失败口径统一收口；三个消费者（`stemRun`、`drumHits`、`musicEnvelope`）不再直连 `nativeModels` | `src/services/automix/nativeSeparation.ts` |
+| **跨消费者复用（v1.2）** | 混音鼓点频带与整曲包络按**地址单飞 + LRU(2)** 复用：同地址并发只跑一次，算完留在内存里给下一个画法；失败不留表（下一次照样重试） | 同上；`test/unit/automix/nativeSeparation.test.ts`（12 例） |
+| **取消串杀修复（v1.2）** | 原生 `cancelAutomix` 是全局的。包络看门狗超时叫停时，会把同一时刻在跑的**混音鼓点分析**掐掉（鼓面从此不动，日志只有包络自己的 `no block for 120s`）。改为按类计数 + `cancelSeparation('stems' \| 'analyses')`：只有自己这一类在跑才下发 | 同上；12 例里含两条作用域用例 |
+| **跨语言常量守底（v1.2）** | 边界常量已有 `drumBandEdgesParity`；本轮补上模型名（`beat_this` / `scnet`）、四轨名与顺序、`modelProgress` 事件名，读 Kotlin 源码与 TS 对账，单侧改动即红 | `test/unit/contracts/crossLanguageNames.test.ts`（4 例） |
+| **签名字料核对（v1.2）** | `folia-release.jks` + `keystore.properties` 放入 `android/`（两文件均被 `android/.gitignore` 排除）；keytool 验过：别名 `folia`、SHA-256 `BC:10:0C:6E:…:50:DA`、有效期至 2056、store/key 口令可用（`-certreq` 出 CSR 成功） | `keytool -list -v` / `-certreq` |
 
 **仍未做**（下一步候选）：
 
-- `nativeSeparation` 门面（阶段 1 的核心）与 service→store 注入（45 文件 / 82 处，native env 前置）。
-- 跨语言事件名/默认值单一来源（阶段 2 的 14 个常量）。
+- service→store 注入（45 文件 / 82 处，native env 前置）。门面本身已不依赖 React，但 service 层直读仍在。
 - 首屏 eager glob 的按需加载（环虽断，30 个 entry 仍被首屏拉起）。
+- 阶段 2 的重复项 R1/R6 与死代码清理（14 个跨语言常量里的名字类已守底，数值类见 `drumBandEdgesParity`）。
+- **本机出包**：Web 构建、`cap sync`、两份 ONNX 权重（83MB + 12.9MB，sha256 与 Kotlin `ENTRIES` 一致）都已就绪；`assembleRelease` 在 3.9GB / 2 核的开发沙箱里过不去 —— Gradle 需要 `-Xmx4096m`（见 `android/gradle.properties` 的注释），本机内存不够，编译到 dex 合并阶段就被 OOM 掉。**出包请在本地机器按附录 D 的命令跑**。
 
 ## 1.6 分支治理与合并现状（v1.1 新增）
 
@@ -87,10 +93,10 @@
 ### 阶段 1 · 解耦（先立松耦合边界）
 
 - **已做**：日志 sink 多播，插件/transport 三层分离；依赖图断环（35→0）、平台插件单一注册点、旧口袋访问清零（见 §1.5）。
-- **要做**：把"推理消费者"与"推理引擎"之间加一层门面（`nativeSeparation`）——消费者只声明"我要哪首歌哪一段的哪些轨"，由门面决定复用缓存还是新跑；音源侧沿用移植计划书的 `createSource(env)` + native env（阶段 3 落地）。
-- **前置**：service 直读 store（45 文件 / 82 处）先分级收口，否则门面在无 React 环境不可复用。
-- **验证**：现有日志/播放/音源单测全绿；新增门面契约测试。
-- **回滚**：门面为新增层，删除即回。
+- **已做（v1.2）**：`nativeSeparation` 门面落地 —— 消费者只声明"我要哪首歌的什么"，由门面决定复用还是新跑；混音鼓点与整曲包络同地址单飞 + LRU(2)，取消按类作用域下发（修掉跨消费者串杀）。四个入口：`requestStems` / `requestDrumStemBands` / `requestMixDrumBands` / `requestMusicEnvelopes`。
+- **还要做**：音源侧沿用移植计划书的 `createSource(env)` + native env（阶段 3 一起落地）；service 直读 store（45 文件 / 82 处）分级收口 —— 门面已不依赖 React，但 service 层直读仍在，是 native env 的前置。
+- **验证**：门面契约测试 12 例（单飞/命中/失败不缓存/LRU/作用域取消）+ `test/unit/analysis` 与 `test/unit/automix` 56 文件 719 例全绿；codemap:check 通过。
+- **回滚**：门面为新增层，删除即回（消费者把 import 换回 `automix/nativeModels` 即可）。
 - **风险**：低。不碰业务语义。
 
 ### 阶段 2 · 整合重复 + 清理 bug/死代码
@@ -284,6 +290,39 @@
 |---|---|---|
 | v1 | 2026-11-30 | 初版：目标×现状×路线、专题 A/B |
 | v1.1 | 2026-11-30 | 补：本轮解耦/模块化结果（§1.5）、分支治理与合并现状（§1.6）、阶段 3 契约层实测结论、构建备忘；`main` 快进到发布线 |
+| v1.2 | 2026-12-01 | 阶段 1 门面落地（`nativeSeparation`，含跨消费者单飞复用）；修掉全局取消串杀（作用域取消）；跨语言模型名/四轨名/事件名守底；签名字料核对；补附录 D 出包命令与沙箱内存结论 |
+
+---
+
+## 附录 D · 本机出包命令（v1.2 新增）
+
+签名料已就位：`android/folia-release.jks`（别名 `folia`）+ `android/keystore.properties`（`storeFile=../folia-release.jks`，`app/build.gradle` 从 `app/` 解析，路径对得上）。两者都被 `android/.gitignore` 排除，**不进版本库**。
+
+```bash
+# 0) 前置：JDK 21（要 javac，不是 JRE）、Android SDK（platforms;android-37.0 +
+#    build-tools;37.0.0 + platform-tools + ndk;29.0.14206865）、Node ≥ 24
+cd android && echo "sdk.dir=/path/to/android-sdk" > local.properties
+
+# 1) Web 产物 + 权重 + 同步
+npm run build:capacitor
+npm run models:android          # 两份 ONNX 落到 android/app/src/main/assets/models/
+npx cap sync android
+
+# 2) 出签名包（gradle.properties 里 -Xmx4096m 别往下压：1536m 会让 Kotlin 编译报假
+#    "Unclosed comment" 并连带几百条 Unresolved reference，那是没内存，不是代码坏了）
+cd android && ./gradlew assembleRelease
+
+# 3) 验签（build-tools 里的 apksigner）
+$ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs \
+  app/build/outputs/apk/release/app-release.apk
+# 期望：Signer #1 certificate SHA-256 digest:
+#       BC:10:0C:6E:08:EA:C6:12:44:3D:9C:96:FC:72:9A:F4:48:FD:EC:8F:E0:D3:4A:AC:B8:04:1F:57:18:ED:50:DA
+
+# 4) 装机验证（真机红线见 §4）
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+**沙箱为什么出不了包（结论已定性，不是配置问题）**：开发沙箱 3.9GB 内存 / 2 核，而 `android/gradle.properties` 要求 `-Xmx4096m`。实测把堆压到 2048m / 2560m / 3072m 都能一路跑到 Kotlin 编译之后，卡在 `mergeExtDexRelease` 前后被 OOM kill（三次都是同一个位置），APK 未产出。Web 构建、`cap sync`、两份权重、SDK/NDK 安装、签名配置在本沙箱内均已验证通过，只有最后一步 dex/打包过不去。
 
 ---
 

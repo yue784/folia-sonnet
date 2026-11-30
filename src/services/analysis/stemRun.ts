@@ -1,4 +1,4 @@
-import { cancelNativeSeparation, separateDrumBandsNativeFromUrl, type NativeDrumStemBlock } from '../automix/nativeModels';
+import { cancelSeparation, requestDrumStemBands, type NativeDrumStemBlock } from '../automix/nativeSeparation';
 
 // src/services/analysis/stemRun.ts
 // 一首歌的一次 htdemucs 分离，给几个用处共用。
@@ -58,7 +58,7 @@ const stopRun = (run: Run) => {
      * 留在表里，`stemRunReached` 仍然非 null，泵就不会重复发起；promise 落定后由
      * 下面那段统一删除。
      */
-    void cancelNativeSeparation();
+    void cancelSeparation('stems');
 };
 
 const pruneRuns = () => {
@@ -132,7 +132,7 @@ export const joinStemRun = (
     }, 1000);
 
     const promise = (async (): Promise<StemOutcome> => {
-        const outcome = await separateDrumBandsNativeFromUrl(url, (block) => {
+        const outcome = await requestDrumStemBands(url, (block) => {
             for (const entry of [...run.listeners]) {
                 if (!entry.wanted()) run.listeners.delete(entry);
             }
