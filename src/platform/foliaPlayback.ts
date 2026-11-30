@@ -69,7 +69,7 @@ export interface FoliaPlaybackPlugin {
     canLike?: boolean | null;
     /**
      * 红心的原生兜底：当前歌来自哪个平台、平台侧的歌曲 id。
-     * WebView 冻结时通知栏那颗心按它直接对各平台补写收藏（kugou 等没有原生通道会跳过）。
+     * WebView 冻结时通知栏那颗心按它直接对各平台补写收藏（没有原生存写通道的平台会跳过）。
      */
     providerId?: string | null;
     serverSongId?: string | null;

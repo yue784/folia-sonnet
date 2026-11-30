@@ -42,6 +42,9 @@ export const PLATFORM_NAME_PLACES: Record<string, PlatformNamePlace> = {
     // 这个目录就是画图标的地方，它本来就该点名每一家。
     'src/components/shared/platformIcons/registry.ts': { n: { netease: 2, qq: 2, kugou: 2, bodian: 2, ytm: 3, spotify: 3, qishui: 3, appleMusic: 2, feiniu: 2, lxmusic: 3, bilibili: 2 }, kind: 'list', why: 'the table of the drawn platform icons: which file draws which platform, and the name of its android notification badge' },
     'src/components/shared/platformIcons/platformIds.ts': { n: { netease: 1, qq: 1, kugou: 1, bodian: 1, ytm: 1, spotify: 1, qishui: 1, appleMusic: 1, feiniu: 1, lxmusic: 1, bilibili: 1 }, kind: 'list', why: 'the ids the icons are filed under (one line each), so a caller passes an id instead of a platform name' },
+    // 原生插件的唯一注册表：15 个插件名在这里列一遍，其中四家带平台名。它和上面那张图标表
+    // 是同一类东西 —— 「原生侧有哪些平台」的清单，平台名在这里出现是它的职责，不是规则外泄。
+    'src/platform/nativePlugins.ts': { n: { ytm: 2, spotify: 1, qishui: 1, bilibili: 1 }, kind: 'list', why: 'the one place the native plugin names are listed (15 names, four of them carry a platform); a plugin name is what the platform is called on the native side' },
     'src/components/shared/platformIcons/neteaseIcon.tsx': { n: { netease: 3 }, kind: 'doc' },   // comments only,
     'src/components/shared/platformIcons/qqIcon.tsx': { n: { qq: 3 }, kind: 'doc' },   // comments only,
     'src/components/shared/platformIcons/kugouIcon.tsx': { n: { kugou: 3 }, kind: 'doc' },   // comments only,
@@ -131,7 +134,7 @@ export const PLATFORM_NAME_PLACES: Record<string, PlatformNamePlace> = {
     'src/components/shared/CoverSizeAuditPanel.tsx': { n: { netease: 6 }, kind: 'question', why: 'a developer panel: a filter for the cover requests that go to one picture host' },
     'src/components/shared/JoinCommunityButton.tsx': { n: { qq: 19 }, kind: 'question', why: 'raised by the upstream merge 2026-10-17' },
     'src/components/shared/qqCommunity.ts': { n: { qq: 3 }, kind: 'namesake', why: 'the number of the QQ chat app\'s community group, not QQ Music' },
-    'src/hooks/useCapacitorPlaybackBridge.ts': { n: { netease: 4, qq: 1, kugou: 2, fnmusic: 1 }, kind: 'stored', why: 'pushes the platform\'s own account id to the native gateway (the provider id and its IPC payload) and keeps a note on which platforms have no native like channel' },
+    'src/hooks/useCapacitorPlaybackBridge.ts': { n: { netease: 4, qq: 1, kugou: 1, fnmusic: 1 }, kind: 'stored', why: 'pushes the platform\'s own account id to the native gateway (the provider id and its IPC payload) and keeps a note on which platforms have no native like channel' },
     'src/hooks/useNeteaseLibrary.ts': { n: { netease: 5 }, kind: 'file', why: 'one platform\'s account for App' },
     'src/library/core/account/account.contract.ts': { n: { netease: 1, qq: 3, fnmusic: 5 }, kind: 'doc' },   // comments only,
     'src/library/core/account/accountRules.ts': { n: { netease: 5, qq: 1, kugou: 1, bodian: 1, qishui: 1, feiniu: 1 }, kind: 'question', why: 'raised by the upstream merge 2026-10-17' },
