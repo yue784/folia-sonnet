@@ -39,8 +39,18 @@ interface Run {
     blocks: NativeDrumStemBlock[];
     cancelCheck: ReturnType<typeof setInterval> | null;
     finished: boolean;
+    /** 最近一次收到新块（或发起）的时刻：车道看门狗按它判卡死。 */
+    lastBlockAt: number;
     promise: Promise<StemOutcome>;
 }
+
+/**
+ * 多久没有新块就认定这一趟卡死。
+ *
+ * 一块是 11 秒音频，推理几十秒内该回来；取两分钟是给「满核机器上同时还有别的事」留余量。
+ * 关键在**谁**来判：只有这一趟的所有者能分清「整趟真卡了」和「某一个听众自己久等没进展」。
+ */
+const BLOCK_WATCHDOG_MS = 120_000;
 
 const runs = new Map<string, Run>();
 
@@ -111,6 +121,7 @@ export const joinStemRun = (
         blocks: [],
         cancelCheck: null,
         finished: false,
+        lastBlockAt: Date.now(),
         promise: Promise.resolve(null),
     };
     // 原生只在块边界看取消标记，而一块是 30 秒音频（几十秒推理）：这里提前让它停，
@@ -122,6 +133,24 @@ export const joinStemRun = (
          * 放在这里而不是各个调用方：鼓点和四条包络共用这一次分离，谁忘了判断都不该让它烧后台。
          */
         if (typeof document !== 'undefined' && document.hidden) {
+            stopRun(run);
+            return;
+        }
+        /*
+         * 卡死看门狗：**只有这一趟的所有者能判**。
+         *
+         * 以前判在包络那边（musicEnvelope 的 pump 里），判完直接 `cancelSeparation('stems')` ——
+         * 而那条指令取消的是整趟，连同同一趟里鼓点的活在做的推理一起带走。于是「包络久等没进展」
+         * 变成了「鼓点从此不再前进」，智能动感整体失效。反过来鼓点退出也会带走包络。
+         *
+         * 现在只在这里判：谁都还在听、但两分钟没有任何新块 = 这趟真卡了，停整趟，
+         * 各听众在 onDone 里按自己的策略重开（包络记 `will resume`，鼓点记 `stopping`）。
+         */
+        if (Date.now() - run.lastBlockAt > BLOCK_WATCHDOG_MS) {
+            console.warn(
+                `[StemRun] ${run.key}: no block for ${Math.round(BLOCK_WATCHDOG_MS / 1000)}s,`
+                + ` stopping the stalled run (${run.listeners.size} listener(s))`,
+            );
             stopRun(run);
             return;
         }
@@ -141,6 +170,8 @@ export const joinStemRun = (
                 return;
             }
             run.blocks.push(block);
+            // 有新块 = 这趟还活着，看门狗重新计时。
+            run.lastBlockAt = Date.now();
             for (const entry of run.listeners) entry.onBlock(block);
         }, {
             startSeconds,
@@ -183,10 +214,15 @@ export const joinStemRun = (
     return promise;
 };
 
-/** 这首歌的分离已经到第几秒（供续跑用）；没开始过返回 null。 */
+/** 这首歌的分离已经到第几秒（供续跑用）；没开始过、或者这一趟已经收尾，返回 null。 */
 export const stemRunReached = (key: string): number | null => {
     const run = runs.get(key);
-    if (!run) return null;
+    /*
+     * 已收尾（正常跑完 / 被叫停 / 看门狗判卡死）却还没从表里删掉的那些，不能再算「在跑」。
+     * 表里留着它们是为了让下一个 `joinStemRun` 在旧 promise 落定后再重开（见 stopRun 的说明），
+     * 但「谁在跑」这个问题必须诚实 —— 否则补齐泵会一直以为还有人在跑，永远不重开。
+     */
+    if (!run || run.finished) return null;
     const last = run.blocks[run.blocks.length - 1];
     return last ? last.untilSec : run.startSeconds;
 };

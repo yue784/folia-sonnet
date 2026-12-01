@@ -16,8 +16,9 @@ import { HTDEMUCS_GPU_SEGMENT, gpuStemsOnScreenUsable } from './beatThisGpu';
 import { modelCanRun } from './modelAvailability';
 import { decodeAtRate } from './trackAudio';
 import { decodeTrackAtRate } from './trackBytes';
-import { cancelSeparation, requestMixDrumBands, separationAvailable } from '../automix/nativeSeparation';
+import { requestMixDrumBands, separationAvailable } from '../automix/nativeSeparation';
 import { joinStemRun } from './stemRun';
+import { alignStemBlock } from './drumStemAlign';
 import { waitForForeground } from '../../utils/foregroundYield';
 
 // src/services/analysis/drumHits.ts
@@ -688,27 +689,26 @@ const refineDrumHitsWithStem = (key: string, url: string, startFrom = 0): Promis
                 // 只有包络的块（这首歌这一段没有鼓）：鼓点这边没有可接的东西。
                 if (block.frames <= 0) return;
                 /*
-                 * 只接「接着上一块末尾」的块。原生是按 fromSec 递增发的，正常不会断；
-                 * 真断了（切后台被别的分析插队、某一块解码失败）就在这里停下 ——
-                 * 已经接上的部分仍然可用，不必把整首歌作废。
+                 * 对齐到已接上的位置，而不是「对不上就整趟作废」：这一次分离与四轨包络共用
+                 * （stemRun.ts），两边的续跑起点不同，后加入的一方收到的块可能重复或带缺口。
+                 * 以前这里 `cancelSeparation('stems')` 会把整趟连同包络一起取消（见 drumStemAlign.ts）。
                  */
-                const expected = frames / block.fps;
-                if (block.fromSec - expected > 0.5 || expected - block.fromSec > 0.5) {
-                    console.info(`[DrumHits] ${key}: drum stem block at ${block.fromSec.toFixed(1)}s does not follow ${expected.toFixed(1)}s, stopping`);
-                    void cancelSeparation('stems');
-                    return;
+                const { skip, gap } = alignStemBlock(frames, block);
+                if (skip >= block.frames) return;
+                if (gap > 0 || skip > 0) {
+                    console.info(`[DrumHits] ${key}: drum stem block at ${block.fromSec.toFixed(1)}s aligned to ${(frames / fps).toFixed(1)}s (skip ${skip}, gap ${gap} frames)`);
                 }
                 const next: DrumBands = [
-                    new Float32Array(frames + block.frames),
-                    new Float32Array(frames + block.frames),
-                    new Float32Array(frames + block.frames),
+                    new Float32Array(frames + gap + block.frames - skip),
+                    new Float32Array(frames + gap + block.frames - skip),
+                    new Float32Array(frames + gap + block.frames - skip),
                 ];
                 for (let kind = 0; kind < 3; kind += 1) {
                     next[kind].set(bands[kind], 0);
-                    next[kind].set(block.bands[kind].subarray(0, block.frames), frames);
+                    next[kind].set(block.bands[kind].subarray(skip, block.frames), frames + gap);
                 }
                 bands = next;
-                frames += block.frames;
+                frames += gap + block.frames - skip;
                 const until = frames / fps;
                 const hits = pickBandHits(bands, frames);
                 keep(key, { ...hits, until });

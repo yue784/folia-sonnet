@@ -1,5 +1,5 @@
 import { getFromCache, saveToCache } from '../db';
-import { cancelSeparation, requestMusicEnvelopes } from '../automix/nativeSeparation';
+import { requestMusicEnvelopes } from '../automix/nativeSeparation';
 import { MUSIC_ENVELOPE_PREFIX } from './beatGridKeys';
 import { joinStemRun, stemRunReached } from './stemRun';
 
@@ -620,12 +620,8 @@ const PUMP_INTERVAL_MS = 1500;
  * 直到切歌。而屏幕上那句「正在补齐」还挂着不动。现在改成退避到 20 秒一次，一直试下去。
  */
 const MAX_BACKOFF_MS = 20_000;
-/** 一趟分离超过这么久还没有任何新块，就当作卡住，主动叫停让下一趟重来。 */
-const RUN_WATCHDOG_MS = 120_000;
 /** 尾块可能略短，覆盖到曲长前两秒就算整首。 */
 const END_TOLERANCE_SEC = 2;
-/** 当前这一趟的看门狗：最近一次有新块到达的时刻（0 = 没有在跑）。 */
-let runStartedAt = 0;
 /**
  * 连续「一趟跑完，却一秒都没精修上」的次数。
  *
@@ -694,7 +690,6 @@ const startEnvelopeRun = (item: EnvelopeTarget): void => {
         completeIfWhole(item.key, span, true);
         return;
     }
-    runStartedAt = performance.now();
     let lastSaved = refinedSeconds(known);
     void joinStemRun(item.key, item.url, {
         wanted: item.wanted,
@@ -725,8 +720,6 @@ const startEnvelopeRun = (item: EnvelopeTarget): void => {
                 fromSec: block.fromSec,
                 untilSec: block.untilSec,
             }, { refine: true });
-            // 有块到就算这一趟活着：看门狗按「最近一次进展」重新计时。
-            runStartedAt = performance.now();
             backoffMs = 0;
             refineFailures = 0;
             if (refineBlockedKey !== null) {
@@ -741,7 +734,6 @@ const startEnvelopeRun = (item: EnvelopeTarget): void => {
             }
         },
         onDone: (outcome) => {
-            runStartedAt = 0;
             const envelope = envelopes.get(item.key);
             if (!envelope) return;
             const reachedEnd = outcome !== null && !outcome.cancelled && outcome.done;
@@ -819,15 +811,15 @@ export const pumpMusicEnvelope = (nowMs: number): void => {
     }
     if (separationRunning(item.key)) {
         /*
-         * 看门狗：原生那头（取音频、解码、四轨推理）任何一步卡住，`joinStemRun` 都不会回
-         * onDone，泵就永远在「正在跑」上打转 —— 屏幕上是那句「正在补齐整曲的音轨分离 ·
-         * 30s」一动不动。超过两分钟没有任何新块就当作卡死，叫停这一趟，下一拍从断点重来。
+         * 这一趟分离不只为自己跑：鼓点（drumHits）也在听同一趟（stemRun.ts）。
+         *
+         * 以前这里有个自己的看门狗，超时就 `cancelSeparation('stems')` —— 那条指令取消的是
+         * **整趟**，把同一时刻鼓点的活在做的推理一起带走。用户报的「AI 导演失败后智能动感失效」
+         * 之后剩下的最后一处同类牵连就是它：包络这边久等没进展，鼓面从此不动。
+         *
+         * 现在卡死判定统一收在 stemRun（一趟分离的唯一所有者）：两分钟没有任何新块才停整趟，
+         * 各听众在 onDone 里按自己的策略重开。这里只老实等着。
          */
-        if (runStartedAt > 0 && nowMs - runStartedAt > RUN_WATCHDOG_MS) {
-            console.warn(`[MusicEnvelope] ${item.key}: no block for ${Math.round(RUN_WATCHDOG_MS / 1000)}s, restarting the separation`);
-            runStartedAt = 0;
-            void cancelSeparation('stems');
-        }
         return;
     }
     startEnvelopeRun(item);
@@ -838,7 +830,6 @@ export const clearMusicEnvelopeTarget = (): void => {
     target = null;
     stalled = 0;
     backoffMs = 0;
-    runStartedAt = 0;
     refineFailures = 0;
     refineBlockedKey = null;
 };
