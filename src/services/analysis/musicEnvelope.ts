@@ -752,6 +752,13 @@ const startEnvelopeRun = (item: EnvelopeTarget): void => {
             if (refined > lastSaved + 1) {
                 stalled = 0;
                 refineFailures = 0;
+            } else if (outcome && outcome.cancelled) {
+                /*
+                 * 被叫停不是「这条链路在这台机器上跑不通」：切样式、切歌、后台让路都会取消，
+                 * 一趟里一秒没多出来也不能算失败。以前把它记进 refineFailures，攒够三次
+                 * 就把这首歌判死、泵从此停手 —— 曲线永远停在断点，后半首再没有动感。
+                 */
+                stalled = 0;
             } else {
                 stalled += 1;
                 refineFailures += 1;

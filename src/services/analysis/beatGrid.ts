@@ -36,6 +36,14 @@ import { computeBeatAccents, formatBeatMeter, isBeatAccents, resolveBeatConfiden
 /** 原生推理退回「传样本」时的上限（见下方 native 分支）：桥与堆都撑不住整首歌。 */
 const MAX_BRIDGE_SAMPLES = 1_000_000;
 
+/**
+ * 原生这次分析了多长，与曲长差在这么多秒以内就算整曲。
+ *
+ * 解码器的尾块通常短一点点；差出更多，就说明这次只分析到中途（超长现场版会被截断），
+ * 那份表要按「到第几秒」存，不能当整曲。
+ */
+const END_TOLERANCE_SEC = 2;
+
 /** Bumped when the model, the spectrogram or the peak picking changes what a track's beats are. */
 const BEAT_GRID_VERSION = 1;
 
@@ -126,6 +134,12 @@ export interface TrackBeatGridOptions {
     /** How the GPU scheduler orders a run started here (scheduler.ts); automix's default, 'background'. */
     urgency?: Urgency;
     /**
+     * 曲长（秒），只用来判原生这次是不是只分析了开头一段。
+     *
+     * 拿不到就当整曲：宁可按整曲信它，也不要拿一个猜出来的数字把完整的表写成半份。
+     */
+    durationSec?: number;
+    /**
      * 安卓原生推理的音频来源：本地绝对路径或 http(s) 地址，由原生自己解码。
      *
      * 给了就整首歌不过桥；没给（桌面、或这一首既没有路径也没有可用地址）才退到
@@ -170,7 +184,7 @@ const nativeGrid = (beats: NativeBeat[]): AccentedBeatGrid => ({
 const startRun = (
     key: string,
     readMid: () => Promise<Float32Array | null>,
-    { cpuFallback = false, urgency = 'background', nativeSourceUrl, onPartial }: TrackBeatGridOptions = {},
+    { cpuFallback = false, urgency = 'background', nativeSourceUrl, onPartial, durationSec = 0 }: TrackBeatGridOptions = {},
 ): Promise<AccentedBeatGrid | null> => {
     const existing = running.get(key);
     if (existing) {
@@ -251,8 +265,19 @@ const startRun = (
             }
             console.info(`[BeatGrid] native analysis: ${analysis.beats.length} beats, ${analysis.beats.filter((beat: NativeBeat) => beat.downbeat).length} downbeats`);
             const found = nativeGrid(analysis.beats);
-            // 整曲：不带 until，覆盖掉之前存的半份。
-            if (found.beats.length) await storeBeatGrid(key, found);
+            /*
+             * 原生实际分析了多长（`seconds`）说了算：解码被截断（超长现场版）时，这份表只覆盖开头。
+             *
+             * 以前一律按整曲存、不带 until —— 于是「后半首没有拍点」被写进缓存，下回播放直接
+             * 当整曲用，画面永远只有开头一段有动感，而且也不会再去补。带 until 落盘之后，
+             * 下一回读到它先拿来用、同时从断点接着补（见 storeBeatGrid，与上面「存半份」那段）。
+             */
+            const covered = Number(analysis.seconds) || 0;
+            const partial = covered > 0 && durationSec > 0 && covered < durationSec - END_TOLERANCE_SEC;
+            if (found.beats.length) await storeBeatGrid(key, found, partial ? covered : undefined);
+            if (partial) {
+                console.info(`[BeatGrid] native analysis covered ${covered.toFixed(0)}s of ${durationSec.toFixed(0)}s; stored as partial to resume`);
+            }
             return found.beats.length ? found : null;
         }
 

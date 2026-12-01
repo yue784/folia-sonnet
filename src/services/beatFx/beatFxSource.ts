@@ -434,6 +434,8 @@ const resolveTrackBeats = async (
                 storedOnly,
                 urgency: 'onScreen',
                 nativeSourceUrl,
+                // 曲长只用于判原生这次有没有分析到整曲（见 beatGrid 的 END_TOLERANCE_SEC）。
+                durationSec: song.durationMs ? song.durationMs / 1000 : 0,
                 onPartial: (partialBeats, seconds) => {
                     /*
                      * 安卓原生按块交付：第一块（前 45 秒）一两秒就到，先让画面动起来。

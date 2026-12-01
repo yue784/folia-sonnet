@@ -235,6 +235,12 @@ export const beginBeatFxTrack = (key: string | null) => {
     // events alone, a run of quick skips dropped the frame at the second one.
     const wasReady = isBeatFxReady();
     holdUntil = key && wasReady ? Math.max(holdUntil, performance.now() + READY_HOLD_MS) : 0;
+    /*
+     * 同一首歌重新 begin（重载、identity 抖动）不清表：已装上的表本来就比「正在加载」准，
+     * 清掉会让画面先退回原始帧、等新表装回来再跳一次 —— 那同样是「动感断一下」，
+     * 判定和 installBeatList 的不变量放在同一处，不在这里另写一遍。
+     */
+    if (key !== null && key === trackKey && state.events.length) return;
     // Another track: where the last one was heard is not where this one is, and the
     // previous track's pulses must not carry over into its first frames.
     if (key !== trackKey) {
@@ -268,24 +274,50 @@ export const beginBeatFxTrack = (key: string | null) => {
     publishStatus({ key, source: key ? 'loading' : 'none', note: null, eventCount: 0 });
 };
 
+/** 装上拍点表的两种方式：`resync` 让时钟从当前位置重新对齐，`extend` 是同一份表变长、时钟接着走。 */
+type BeatListInstall = 'resync' | 'extend';
+
 /**
- * Installs the beat list for `key`, with its dynamics scale; ignored if the track changed while it was
- * loading. Called again for the same track when its accents arrive.
+ * 装上拍点表的**唯一**入口。
+ *
+ * 不变量：同一首歌已装上的表只增不减 —— 空表不覆盖非空表，短表不覆盖长表。
+ *
+ * 这张表有四个来源：缓存里的半份、原生按块续写的累积表、整曲结果、以及「这首没有拍点」
+ * 的结论。到达顺序不由这里决定。以前两个入口各自整份覆盖，短表和空表能把已经装好的表
+ * 打回空的，`isBeatFxReady()` 随之为 false，商籁 / 花火 / 镜台这些样式就要退回原始帧 ——
+ * 画面上正是「开头一小段有动感，其余变回正常」。判定收在这一处之后，调用方不必再各写一遍。
+ *
+ * 等长替换照常放行：同一批拍点更准的一份（带上 accents、带上强弱）就是等长的。
  */
-export const setBeatFxEvents = (
+const installBeatList = (
     key: string,
     events: BeatFxEvent[],
+    install: BeatListInstall,
     source: BeatFxSourceKind,
     note?: string,
     trackScale = 1,
 ) => {
     if (key !== trackKey) return;
+    const kept = state.events.length;
+    if (events.length < kept) {
+        // 这份没带来更多拍点：画面继续用已装上的，状态也照实报「N 条」，不跟着退回去。
+        if (debug) {
+            debug.source = source;
+            debug.note = note ?? null;
+            debug.eventCount = kept;
+        }
+        publishStatus({ key, source, note: note ?? null, eventCount: kept });
+        console.info(`[BeatFx] kept ${kept} beats, ${source} handed over ${events.length}${note ? ` (${note})` : ''} (key=${key})`);
+        return;
+    }
     state.events = events;
     state.trackScale = trackScale;
     beatPeriod = resolveBeatFxBeatPeriod(events);
     holdUntil = 0;
-    // Resync on the next step rather than firing everything before the current position.
-    state.lastTime = null;
+    if (install === 'resync') {
+        // Resync on the next step rather than firing everything before the current position.
+        state.lastTime = null;
+    }
     if (debug) {
         debug.source = source;
         debug.note = note ?? null;
@@ -295,24 +327,27 @@ export const setBeatFxEvents = (
 };
 
 /**
+ * Installs the beat list for `key`, with its dynamics scale; ignored if the track changed while it was
+ * loading. Called again for the same track when its accents arrive. A list shorter than the one
+ * installed is kept out (see `installBeatList`).
+ */
+export const setBeatFxEvents = (
+    key: string,
+    events: BeatFxEvent[],
+    source: BeatFxSourceKind,
+    note?: string,
+    trackScale = 1,
+) => installBeatList(key, events, 'resync', source, note, trackScale);
+
+/**
  * 同一首歌的分段续写：换上更长的表，但**不动时钟的位置**。
  *
- * 与 `setBeatFxEvents` 只差一点：不把 `lastTime` 清空。分段每 40 秒来一次，
+ * 与 `setBeatFxEvents` 只差 `resync` 这一项：不把 `lastTime` 清空。分段每 40 秒来一次，
  * 每次都重同步会漏掉那一帧正好该响的拍子，而这里本来只是「同一份列表变长了」，
  * 时钟该接着走。安卓原生按块交付用这条（nativeBeats.ts 的 beatAnalysisChunk）。
  */
-export const updateBeatFxEvents = (key: string, events: BeatFxEvent[], source: BeatFxSourceKind = 'beat_this') => {
-    if (key !== trackKey) return;
-    state.events = events;
-    beatPeriod = resolveBeatFxBeatPeriod(events);
-    holdUntil = 0;
-    if (debug) {
-        debug.source = source;
-        debug.note = null;
-        debug.eventCount = events.length;
-    }
-    publishStatus({ key, source, note: null, eventCount: events.length });
-};
+export const updateBeatFxEvents = (key: string, events: BeatFxEvent[], source: BeatFxSourceKind = 'beat_this') =>
+    installBeatList(key, events, 'extend', source);
 
 /**
  * Whether the playing track's beat list is installed - or a track change is still inside its hold.
