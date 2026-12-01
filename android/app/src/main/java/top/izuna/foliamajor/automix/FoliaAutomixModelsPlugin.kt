@@ -672,6 +672,23 @@ class FoliaAutomixModelsPlugin : Plugin() {
          */
         val maxBlocks = (call.getInt("blocks") ?: 1).coerceIn(1, 64)
         worker.execute {
+            /*
+             * 先看有没有「另一条路顺手算好的」。
+             *
+             * 用户开过「关闭人声」时，整曲已经分离过一遍：伴奏那条路把四轨过了一遍手，
+             * 顺手算了鼓点频带与整套曲线并落盘（见 StemSidecar）。这一次就一个模型都不用跑，
+             * 直接把那份按时间切回去 —— 同一首歌不再为「动感」和「伴奏」各烧一遍满核推理。
+             *
+             * 只有「比 Web 侧已有的半份更远」才值得回放：否则它手里的缓存更新，
+             * 回放反而会把进度拉回去。
+             *
+             * 读盘放在 worker 里：`@PluginMethod` 默认在 UI 线程，几百 KB 的反序列化
+             * 落在那一根线程上就是一次掉帧。
+             */
+            val sidecar = StemSidecar.read(context, url)
+            if (sidecar != null && sidecar.seconds > startSeconds + 0.5) {
+                return@execute call.resolve(replaySidecar(sidecar, startSeconds, chunkSeconds, maxSeconds, withEnvelopes))
+            }
             var from = startSeconds
             var blocks = 0
             var reachedEnd = false
@@ -701,11 +718,11 @@ class FoliaAutomixModelsPlugin : Plugin() {
                             stems = if (withEnvelopes) listOf(0, 1, 2, 3) else listOf(0),
                         ) { stemsExpired(generation) }
                     }
-                    val drums = separated?.get("drums")
-                    val drumsUsable = drums != null && drums.isNotEmpty() && drums[0].isNotEmpty()
+                    /* 不可用（没分离出鼓 / 鼓轨是空的）就当作没有鼓，别再让调用方自己判空。 */
+                    val drums = separated?.get("drums")?.takeIf { it.isNotEmpty() && it[0].isNotEmpty() }
                     // 鼓轨空了就没有鼓点可挑；但包络仍值得交回（这首歌可能只是没有鼓）。
-                    if (!drumsUsable && !withEnvelopes && !silent) break
-                    val mono = if (drumsUsable && drums != null) downmixHalf(drums) else FloatArray(0)
+                    if (drums == null && !withEnvelopes && !silent) break
+                    val mono = drums?.let { downmixHalf(it) } ?: FloatArray(0)
                     val bands: Array<FloatArray> = if (mono.isEmpty()) emptyArray() else BeatThisRunner.drumBands(mono) { stemsExpired(generation) }
                     val frames = if (bands.isEmpty()) 0 else bands[0].size
                     val until = from + decoded.samples.toDouble() / ScnetRunner.SAMPLE_RATE
@@ -836,7 +853,7 @@ class FoliaAutomixModelsPlugin : Plugin() {
      * 「整曲快速包络」与「分轨精修」两条路必须用**同一个帧率**，否则它们的时间轴对不上，
      * 精修块盖不到基线上去。20 在 22.05k 上除不尽（1102.5），会累积出可听的漂移。
      */
-    private val envelopeFps = 25
+    private val envelopeFps = StemEnvelope.FPS
 
     /**
      * 判「这段是数字静音」的响度门限（RMS，0..1）。
@@ -867,6 +884,87 @@ class FoliaAutomixModelsPlugin : Plugin() {
      * 都是该段的 RMS，**不做归一化** —— 整首歌的响度只有 Web 侧拿到全部块之后才知道，
      * 在这里按块拉满会让前奏和副歌一样亮，画面就失去起伏了。
      */
+    /**
+     * 用落盘的副产品回放一遍，一个窗口都不推理。
+     *
+     * 负载形状与真分离**完全一致**（bands / frames / fps / envelopes / fromSec / untilSec）：
+     * Web 侧两条路走的是同一个解析器，少一个字段就会在那边当成「这块是空的」。
+     * 所以这里宁可多写一遍组装，也不去动真分离那条已经在真机上跑通的路径。
+     *
+     * 一次把剩下的全回放完，不再按 `blocks` 一块一块来：这些块是现成的数据，
+     * 一次读完比让 Web 侧来回调二十几次（每次都读一遍几百 KB 的文件）快得多。
+     */
+    private fun replaySidecar(
+        sidecar: StemSidecarPayload,
+        fromSeconds: Double,
+        chunkSeconds: Double,
+        maxSeconds: Double,
+        withEnvelopes: Boolean,
+    ): JSObject {
+        val limit = minOf(sidecar.seconds, maxSeconds)
+        var from = fromSeconds.coerceIn(0.0, limit)
+        var blocks = 0
+        val beatFps = sidecar.beatFps
+        val envFps = sidecar.envelopeFps.toDouble()
+        while (from < limit - 0.05) {
+            val until = minOf(from + chunkSeconds, limit)
+            val payload = JSObject()
+            if (sidecar.bands.isNotEmpty()) {
+                val encoded = JSArray()
+                var frames = 0
+                for (band in sidecar.bands) {
+                    val slice = sliceByTime(band, beatFps, from, until)
+                    frames = slice.size
+                    encoded.put(encodeFloats(slice))
+                }
+                if (frames > 0) {
+                    payload.put("bands", encoded)
+                    payload.put("frames", frames)
+                    payload.put("fps", beatFps)
+                }
+            }
+            if (withEnvelopes) {
+                val envelope = JSObject().put("fps", sidecar.envelopeFps)
+                for ((name, data) in sidecar.curves) {
+                    envelope.put(name, encodeFloats(sliceByTime(data, envFps, from, until)))
+                }
+                envelope.put("fromSec", from).put("untilSec", until)
+                payload.put("envelopes", envelope)
+            }
+            payload.put("fromSec", from).put("untilSec", until)
+            blocks += 1
+            val emit = Runnable { notifyListeners(drumStemBandsEvent, payload) }
+            val host = activity
+            if (host != null) host.runOnUiThread(emit) else emit.run()
+            from = until
+        }
+        android.util.Log.i(
+            "Automix",
+            "drum stem[${AutomixModels.SCNET}]: 复用伴奏分离的副产品，$blocks 块 / ${from.toInt()}s，未跑推理",
+        )
+        return JSObject()
+            .put("ok", true)
+            .put("blocks", blocks)
+            .put("seconds", from)
+            /* 「到整曲末尾」而不是「到 maxSeconds」：sidecar 比请求的范围短时还得继续算。 */
+            .put("done", from >= sidecar.seconds - 0.05)
+            .put("cancelled", false)
+    }
+
+    /** 按时间切一段曲线出来。帧位置四舍五入到最近的一帧，首尾相接不重不漏。 */
+    private fun sliceByTime(data: FloatArray, fps: Double, from: Double, until: Double): FloatArray {
+        val start = (from * fps).toInt().coerceIn(0, data.size)
+        val end = (until * fps).toInt().coerceIn(start, data.size)
+        return data.copyOfRange(start, end)
+    }
+
+    /**
+     * 一块的四条轨 → 一整套曲线，编码成 JS 认的形状。
+     *
+     * 算法在 [StemEnvelope]：人声/伴奏分离那条路也在用同一份，两处各写一遍迟早会漂
+     * （一边改了截止频率、一边没改，画面就会跟着某一个消费者的口味抖）。
+     * 这里只负责编码 —— 决定「过桥还是存盘」是调用方的事。
+     */
     private fun envelopeBlock(
         stems: Map<String, Array<FloatArray>>?,
         left: FloatArray,
@@ -874,118 +972,10 @@ class FoliaAutomixModelsPlugin : Plugin() {
         from: Double,
         until: Double,
     ): JSObject {
-        val hop = (ScnetRunner.SAMPLE_RATE / envelopeFps).coerceAtLeast(1)
-        val mix = arrayOf(left, right)
-        /*
-         * `stems == null` 是「这一段是数字静音，没跑推理」。
-         *
-         * 这时候仍然要交一条**等长**的零曲线：不交会让时间轴在这里断掉（Web 侧按帧位置
-         * 摆曲线，缺口补零），交空数组则长度对不上、后面的块全部错位。
-         */
-        val frames = (left.size + hop - 1) / hop
-        // 轨缺了 / 太短都补齐到 frames：曲线短一帧，Web 侧整块后面的时间轴都会错位。
-        fun pad(a: FloatArray): FloatArray = if (a.size == frames) a else FloatArray(frames) { a.getOrElse(it) { 0f } }
-        fun curve(stem: Array<FloatArray>?, lowHz: Double, highHz: Double): FloatArray =
-            if (stems == null) FloatArray(frames) else pad(bandRmsEnvelope(stem, hop, lowHz, highHz))
-        /*
-         * 亮度只从**其余乐器**取，不再从整混音取。
-         *
-         * 整混音 4kHz 以上几乎被镲片与军鼓的高频占满：鼓点每敲一下，这条曲线就跳一下。
-         * 读它的画面（雾的浓淡、光束宽度、辉光强度）于是跟着鼓闪 —— 这正是「不是鼓的
-         * 画面却被鼓带着抖」。other 轨里是吉他 / 键盘 / 弦乐这些真正决定明暗的东西。
-         */
-        val brightnessSource = stems?.get("other")?.takeIf { it.isNotEmpty() && it[0].isNotEmpty() } ?: mix
-        /*
-         * 人声净曲线：不是「vocals 在 250–2000 的 RMS」，而是把鼓在这个频段里的残留
-         * 一并扣掉之后的结果。军鼓主体就在 150–2500，和男声基频、女声低次谐波完全重叠，
-         * 光靠分轨减不干净——分得再准，重叠的那部分还在。
-         * 具体三步（谱减 / 上升沿门控 / 中值+跟随）见 [VocalCurve]。
-         */
-        val vocalBodyCurve = if (stems == null) {
-            FloatArray(frames)
-        } else {
-            pad(VocalCurve.envelope(stems["vocals"], stems["drums"], hop))
-        }
-        /*
-         * 语义层：发声 / 基频 / 和弦 / 调性。
-         *
-         * 三条都从**已分离的波形**上算，不额外跑模型：人声轨给发声与基频，
-         * 人声 + 其余乐器给色度谱（和弦）。鼓已经在这两条轨之外，色度谱不会被鼓的
-         * 宽频瞬态糊成一团 —— 这正是「和弦跟着鼓点乱跳」的根因。
-         */
-        val features = if (stems == null) {
-            AudioFeatures.empty(frames)
-        } else {
-            AudioFeatures.analyze(stems["vocals"], stems["other"], hop, frames)
-        }
-        /*
-         * 一行日志给真机排查：净曲线的均值与峰值。
-         *
-         * 和上面那行「鼓 x‰ 人声 y‰」凑起来就能分清三种情况：
-         *   · 人声 y 很小 —— 这首歌本来就没唱（纯音乐），曲线安静是对的；
-         *   · 人声 y 正常、净曲线均值却接近 0 —— 谱减削过头了，要调 SUBTRACT；
-         *   · 两者都正常但画面仍抖 —— 问题在 Web 侧接线，不在数据。
-         */
-        // 静音段没跑推理，曲线整条是 0 —— 打出来只会淹没真正要看的那几行。
-        if (stems != null && vocalBodyCurve.isNotEmpty()) {
-            var sum = 0f
-            var peak = 0f
-            for (value in vocalBodyCurve) {
-                sum += value
-                if (value > peak) peak = value
-            }
-            android.util.Log.i(
-                "Automix",
-                "vocal net[${AutomixModels.SCNET}]: 均值 ${Math.round(sum / vocalBodyCurve.size * 1000)}‰" +
-                    " 峰值 ${Math.round(peak * 1000)}‰（已减鼓）",
-            )
-        }
-        return JSObject()
-            .put("fps", envelopeFps)
-            // 原来的四条，含义不变，旧数据也能对上。
-            .put("bass", encodeFloats(curve(stems?.get("bass"), 0.0, 0.0)))
-            .put("vocals", encodeFloats(curve(stems?.get("vocals"), 0.0, 0.0)))
-            .put("other", encodeFloats(curve(stems?.get("other"), 0.0, 0.0)))
-            .put("energy", encodeFloats(if (stems == null) FloatArray(frames) else pad(bandRmsEnvelope(mix, hop, 0.0, 0.0))))
-            // 细分：同一批波形再分频段过一遍。
-            .put("bassSub", encodeFloats(curve(stems?.get("bass"), 0.0, 80.0)))
-            .put("vocalAir", encodeFloats(curve(stems?.get("vocals"), 3000.0, 0.0)))
-            .put("brightness", encodeFloats(if (stems == null) FloatArray(frames) else pad(bandRmsEnvelope(brightnessSource, hop, 4000.0, 0.0))))
-            .put("kick", encodeFloats(curve(stems?.get("drums"), 0.0, 150.0)))
-            .put("snare", encodeFloats(curve(stems?.get("drums"), 150.0, 6000.0)))
-            .put("hat", encodeFloats(curve(stems?.get("drums"), 6000.0, 0.0)))
-            /*
-             * 再往下切一层：四条「语义轨」，每个效果只读它真正需要的那一条。
-             *
-             * 四轨模型的上限是四条，这里不在模型上再分，而是在**已分离的波形**上按频段切。
-             * 目的不是「轨道数变多」，是让「歌词的呼吸」和「鼓的冲击」在数据上就分开：
-             *   drums      —— 鼓组整体（只有节奏类画面该用它）
-             *   vocalBody  —— 人声基频与共振峰（250–2000），歌词句子的厚度
-             *   harmony    —— 伴奏主体（other 250–2000），和声与乐句的厚薄
-             *   pad        —— 伴奏铺底（other 80–250），低频的「托」
-             * 这样 lyrics 类效果读 vocalBody / vocalAir 时，鼓点再重也进不来。
-             */
-            .put("drums", encodeFloats(curve(stems?.get("drums"), 0.0, 0.0)))
-            .put("vocalBody", encodeFloats(vocalBodyCurve))
-            .put("harmony", encodeFloats(curve(stems?.get("other"), 250.0, 2000.0)))
-            .put("pad", encodeFloats(curve(stems?.get("other"), 80.0, 250.0)))
-            /*
-             * 语义层四条曲线 + 一块平均色度。
-             *
-             *   vocalVoicing —— 这一帧有没有人在唱（0..1）。歌词类画面「什么时候该动」
-             *                   从此有了依据：清音帧不该有位移。
-             *   vocalPitch   —— 唱到多高（0..1，55–880Hz 四个八度）。乐句往上走，
-             *                   画面才往上抬；读能量是做不到这件事的。
-             *   chordRoot    —— 根音 / 12；chordMinor 0 大调 1 小调。
-             *   chromaMean   —— 12 维平均色度，Web 侧据此算整曲调性（Krumhansl）。
-             */
-            .put("vocalVoicing", encodeFloats(features.voicing))
-            .put("vocalPitch", encodeFloats(features.pitch))
-            .put("chordRoot", encodeFloats(features.chordRoot))
-            .put("chordMinor", encodeFloats(features.chordMinor))
-            .put("chromaMean", encodeFloats(features.chromaMean))
-            .put("fromSec", from)
-            .put("untilSec", until)
+        val curves = StemEnvelope.compute(stems, left, right, tag = AutomixModels.SCNET)
+        val payload = JSObject().put("fps", curves.fps)
+        for ((name, data) in curves.curves) payload.put(name, encodeFloats(data))
+        return payload.put("fromSec", from).put("untilSec", until)
     }
 
     /**

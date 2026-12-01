@@ -3,6 +3,7 @@ package top.izuna.foliamajor.player.dsp
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import top.izuna.foliamajor.automix.StemSidecar
 import top.izuna.foliamajor.player.FoliaNativePlayer
 import top.izuna.foliamajor.settings.FoliaSettingsStore
 import java.util.concurrent.Executors
@@ -388,6 +389,11 @@ internal object InstrumentalCoordinator {
     fun sweep(context: Context) {
         InstrumentalStore.sweep(context)
         InstrumentalStore.trim(context)
+        /*
+         * 副产品跟着伴奏一起清：它们说的是同一首歌的同一趟分离，伴奏被淘汰之后
+         * 留着一份几百 KB 的曲线没有任何用处（动感那边的索引与它无关）。
+         */
+        StemSidecar.sweep(context)
     }
 
     /**
@@ -403,6 +409,7 @@ internal object InstrumentalCoordinator {
         activeKey = null
         switchOnDone = false
         InstrumentalStore.clearAll(context)
+        StemSidecar.clearAll(context)
         notify?.invoke(state, percent)
     }
 

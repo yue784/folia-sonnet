@@ -7,7 +7,12 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.util.Log
 import top.izuna.foliamajor.automix.AutomixModels
+import top.izuna.foliamajor.automix.BeatThisRunner
 import top.izuna.foliamajor.automix.ScnetRunner
+import top.izuna.foliamajor.automix.StemEnvelope
+import top.izuna.foliamajor.automix.StemCurves
+import top.izuna.foliamajor.automix.StemSidecar
+import top.izuna.foliamajor.automix.StemSidecarPayload
 import top.izuna.foliamajor.automix.TrackPcmDecoder
 import java.io.File
 import java.nio.ByteBuffer
@@ -22,28 +27,34 @@ import java.nio.ByteBuffer
 //
 // 流程（一首歌只跑一次，结果按 LRU 缓存）：
 //   1. 整首解码成 44.1k 双声道浮点（与分轨分析用的是同一个解码器）；
-//   2. 每 4 个 11 秒窗口分离一次，只取 vocals 这一轨的 iSTFT（省掉另外三轨 3/4 的逆变换）；
+//   2. 每 2 个 11 秒窗口分离一次，四轨都接 —— vocals 写 AAC，其余三轨算副产品；
 //   3. 原曲 − 人声 → 16bit，边算边喂 AAC 编码器，直接写 m4a；
 //   4. 写临时文件，成功后原子改名 —— 播放端永远看不到半截文件。
 //
 // 为什么分块而不是一次分离整首：separate() 的输出是「整段长度 × 2 声道 × 4 字节」，
 // 4 分钟的歌一次要 85MB，加上解码出来的原曲 85MB，中端机直接进内存压力区。
-// 分块之后常驻只有 16MB，而块边界都落在 11 秒窗口的边界上，与一次跑完全等价。
+// 分块之后常驻约 30MB，而块边界都落在 11 秒窗口的边界上，与一次跑完全等价。
 //
 // 为什么写 AAC 而不是 WAV：同样的歌 WAV 是 42MB，AAC 128k 是 3.8MB。
 // 用户要的是「缓存占用少」，一百首也就 380MB。
+//
+// 为什么顺手算副产品（[StemSidecar]）：模型本来就一次吐四轨，只取 vocals 的话
+// 鼓点频带与包络就白扔了 —— 智能动感那条路只好再跑一遍 SCNet 把它们「算回来」。
+// 那是同一条歌、同一份音频、同一批张量，白白多烧一遍满核推理。
 internal object InstrumentalBuilder {
 
     private const val TAG = "Instrumental"
 
-    /** 一次 separate() 跑几个窗口。4 个 ≈ 44 秒，输出缓冲约 16MB。 */
-    private const val BLOCK_WINDOWS = 4
+    /**
+     * 一次 separate() 跑几个窗口。
+     *
+     * 2 个 ≈ 22 秒，四轨输出约 31MB。以前是 4 个（只取一轨 16MB），现在四轨都要，
+     * 窗口数折半把峰值压回同一量级 —— 副产品是捎带的，不该为此多一份内存风险。
+     */
+    private const val BLOCK_WINDOWS = 2
 
     /** 伴奏码率。人声已经去掉了，剩下的乐器 128k 足够，再高只是浪费空间。 */
     private const val BIT_RATE = 128_000
-
-    /** ScnetRunner.STEMS 里 vocals 的下标。 */
-    private const val STEM_VOCALS = 3
 
     /** 低于这个缓存上限就干脆不生成（约四首的量）。 */
     private const val MIN_CACHE_BYTES = 16L * 1024 * 1024
@@ -154,6 +165,14 @@ internal object InstrumentalBuilder {
         val writerVocal = AacWriter(tempVocal.absolutePath, ScnetRunner.SAMPLE_RATE, 2, BIT_RATE)
         val totalWindows = (decoded.samples + ScnetRunner.SEGMENT - 1) / ScnetRunner.SEGMENT
         var finished = false
+        /*
+         * 副产品累积（见 [StemSidecar]）：四轨本来就在手里，顺手算鼓点频带与整套曲线。
+         * 这部分与 AAC 编码共用同一批波形，不额外跑模型 —— 整曲二十条曲线约 500KB、
+         * 三条频带约 300KB，比动感那条路再跑一遍 SCNet 便宜得多。
+         */
+        val sideCurves = ArrayList<StemCurves>()
+        val sideBands = ArrayList<Array<FloatArray>>()
+        val sideBandFrames = ArrayList<Int>()
         try {
             var cursor = 0
             while (cursor < decoded.samples) {
@@ -166,11 +185,12 @@ internal object InstrumentalBuilder {
                 val stems = ScnetRunner.separate(
                     decoded.left,
                     decoded.right,
-                    stems = listOf(STEM_VOCALS),
+                    /* 四轨全接：vocals 写 AAC，drums/bass/other 用来算副产品。 */
+                    stems = listOf(0, 1, 2, 3),
                     fromSample = cursor,
                     toSample = end,
                     /*
-                     * 窗口级进度：一块 4 个窗口，每跑完一个窗口就报一次。
+                     * 窗口级进度：一块 2 个窗口，每跑完一个窗口就报一次。
                      * 这是「进度条会动」和「进度条卡住」的分界线 ——
                      * 一个窗口十几秒，比一整块四十多秒好等得多。
                      */
@@ -184,12 +204,33 @@ internal object InstrumentalBuilder {
                 val frames = end - cursor
                 writerInstrumental.write(mixMinusVocals(decoded.left, decoded.right, vocals, cursor, frames), frames)
                 writerVocal.write(vocalsOnly(vocals, frames), frames)
+                /*
+                 * 曲线按**这一块**的波形算，不按整曲：compute 用 left.size 定帧数，
+                 * 传整曲会让每一块的帧数都是整曲长度，拼起来全错位。
+                 */
+                sideCurves.add(
+                    StemEnvelope.compute(
+                        stems,
+                        decoded.left.copyOfRange(cursor, end),
+                        decoded.right.copyOfRange(cursor, end),
+                        sampleRate = decoded.sampleRate,
+                    ),
+                )
+                val drums = stems["drums"]
+                val mono = if (drums != null && drums.isNotEmpty() && drums[0].isNotEmpty()) {
+                    downmixHalf(drums)
+                } else {
+                    FloatArray(0)
+                }
+                sideBands.add(if (mono.isEmpty()) emptyArray() else BeatThisRunner.drumBands(mono))
+                sideBandFrames.add(Math.round((end - cursor) * BeatThisRunner.FPS / decoded.sampleRate).toInt())
                 cursor = end
             }
             writerInstrumental.finish()
             writerVocal.finish()
             finished = true
             onProgress(100)
+            saveSidecar(context, url, decoded, sideCurves, sideBands, sideBandFrames)
         } catch (error: Throwable) {
             Log.w(TAG, "生成伴奏失败", error)
         } finally {
@@ -222,6 +263,83 @@ internal object InstrumentalBuilder {
                 "耗时 ${System.currentTimeMillis() - started}ms",
         )
         return BuiltTracks(targetInstrumental, targetVocal)
+    }
+
+    /**
+     * 把这一趟顺手算出来的副产品落盘，给智能动感那条路直接读。
+     *
+     * 失败不影响主流程：伴奏已经写好了，副产品丢了最多是动感自己再分离一次 ——
+     * 与「整首歌的伴奏生成失败」不是一个量级的后果，所以这里只记一行日志。
+     */
+    private fun saveSidecar(
+        context: Context,
+        url: String,
+        decoded: TrackPcmDecoder.Result,
+        curves: List<StemCurves>,
+        bands: List<Array<FloatArray>>,
+        bandFrames: List<Int>,
+    ) {
+        if (curves.isEmpty()) return
+        try {
+            val merged = StemEnvelope.concat(curves)
+            val payload = StemSidecarPayload(
+                envelopeFps = StemEnvelope.FPS,
+                curves = merged,
+                beatFps = BeatThisRunner.FPS,
+                bands = joinBands(bands, bandFrames),
+                seconds = decoded.samples.toDouble() / decoded.sampleRate,
+            )
+            if (StemSidecar.save(context, url, payload)) {
+                Log.i(TAG, "分离副产品已落盘：${merged.size} 条曲线 / ${payload.bands.size} 条频带")
+            }
+        } catch (error: Throwable) {
+            Log.w(TAG, "分离副产品落盘失败（不影响伴奏）: ${error.message}")
+        }
+    }
+
+    /**
+     * 按时间轴把每块的鼓点频带接起来。
+     *
+     * 每块的帧数由**时长**乘帧率算出来，而不是用数组实际长度：静音块没有频带
+     * （`emptyArray`），直接跳过会让后面的块整体左移，于是整首歌后半段的鼓点全错位。
+     * 形状对不上（轨道数不一致）就整份放弃 —— 缺一份副产品，好过给动感一份错的时间轴。
+     */
+    private fun joinBands(chunks: List<Array<FloatArray>>, frames: List<Int>): List<FloatArray> {
+        if (chunks.isEmpty()) return emptyList()
+        val kinds = chunks.first().size
+        if (kinds == 0 || chunks.any { it.size != kinds }) return emptyList()
+        val total = frames.sum()
+        if (total <= 0) return emptyList()
+        return (0 until kinds).map { kind ->
+            val out = FloatArray(total)
+            var at = 0
+            for (index in chunks.indices) {
+                val data = chunks[index].getOrNull(kind)
+                val want = frames.getOrElse(index) { 0 }
+                if (data != null && at + want <= total) {
+                    System.arraycopy(data, 0, out, at, minOf(data.size, want))
+                }
+                at += want
+            }
+            out
+        }
+    }
+
+    /**
+     * 立体声 → 单声道，每两个样本取一个。
+     *
+     * 与 `FoliaAutomixModelsPlugin.downmixHalf` 同一套做法：鼓点频带只要包络，
+     * 不需要降采样滤波 —— 抽一个声道的一半样本就够，还省掉一次全曲遍历。
+     */
+    private fun downmixHalf(stems: Array<FloatArray>): FloatArray {
+        val left = stems[0]
+        val right = if (stems.size > 1) stems[1] else left
+        val out = FloatArray(left.size / 2)
+        for (index in out.indices) {
+            val at = index * 2
+            out[index] = (left[at] + right[at]) * 0.5f
+        }
+        return out
     }
 
     /**

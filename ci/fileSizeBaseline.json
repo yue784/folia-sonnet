@@ -1,6 +1,6 @@
 {
   "android/app/src/main/java/top/izuna/foliamajor/ai/BackgroundThemeWorker.kt": 917,
-  "android/app/src/main/java/top/izuna/foliamajor/automix/FoliaAutomixModelsPlugin.kt": 1230,
+  "android/app/src/main/java/top/izuna/foliamajor/automix/FoliaAutomixModelsPlugin.kt": 1217,
   "android/app/src/main/java/top/izuna/foliamajor/FoliaLanCastPlugin.kt": 831,
   "android/app/src/main/java/top/izuna/foliamajor/FoliaNativeAccess.kt": 933,
   "android/app/src/main/java/top/izuna/foliamajor/FoliaNativePlugin.kt": 3883,
@@ -48,7 +48,7 @@
   "src/platform/foliaWallpaper.ts": 824,
   "src/services/aiCloudCache.ts": 904,
   "src/services/analysis/drumHits.ts": 943,
-  "src/services/analysis/musicEnvelope.ts": 1021,
+  "src/services/analysis/musicEnvelope.ts": 1012,
   "src/services/automix/automixSession.ts": 1340,
   "src/services/automix/signalAnalysis.ts": 944,
   "src/services/automix/stems.ts": 986,
