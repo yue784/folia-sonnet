@@ -11,6 +11,7 @@ import type {
     LibrarySurfacePropsMap,
 } from './core/suite/suite.contract';
 import { buildLibrarySuiteIndex, DEFAULT_LIBRARY_SUITE_ID, isLibrarySuiteChoiceAvailable } from './core/suite/librarySuites';
+import { registerSuiteCardRail } from './core/suite/suiteCardRail.model';
 
 // src/library/registry.ts
 // Library 的 suite 注册表：从各 suite 的 `suites/<id>/entry.ts` 自动发现（照 visualizer registry 的做法，
@@ -41,10 +42,13 @@ export const getLibrarySuite = (suiteId: string): LibrarySuiteManifest | undefin
 /**
  * 横滑卡流：只有声明了 `cardRail` 的 suite 才提供（目前是默认的 grid）。
  * 洛雪工作台的歌单 / 电台 / 专辑 / 榜单页靠它复用首页那套卡片流；suite 之外的界面不许直接 import
- * suites 里的组件（layerBoundaries 会拦），所以出口放在这里。
+ * suites 里的组件（layerBoundaries 会拦）。
+ *
+ * 查表口子在 `core/suite/suiteCardRail.model`（叶子模块），这里只负责装填：本文件 eager 装入了所有 suite 的 entry，
+ * 而 entry 里的界面反过来要问卡流是谁 —— 两边都直接 import 本文件就成环。
  */
-export const resolveCardRail = (): React.ComponentType<LibraryCardRailProps> | undefined => (
-    getLibrarySuite(DEFAULT_LIBRARY_SUITE_ID)?.cardRail as unknown as React.ComponentType<LibraryCardRailProps> | undefined
+registerSuiteCardRail(
+    () => getLibrarySuite(DEFAULT_LIBRARY_SUITE_ID)?.cardRail as unknown as React.ComponentType<LibraryCardRailProps> | undefined,
 );
 
 /**

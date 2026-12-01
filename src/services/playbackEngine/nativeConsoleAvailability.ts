@@ -2,12 +2,13 @@ import { isNativePlayerAvailable } from './nativePlayerPlugin';
 import { nativePlaybackEngine } from './nativePlaybackEngine';
 import { usePlaybackStore } from '../../stores/usePlaybackStore';
 import type { PlaybackRoute } from '../../types/hifi';
+import { readPlaybackRoute } from '../playback/routeRead';
 
 // Both the controls and palette must defer to the engine that actually renders PCM:
 // the native plugin present, the route not hifi/external, and, when a song is loaded, an
 // address the native engine takes (a blob:/data: song falls back to <audio>, which the console cannot reach).
 export const canUseNativeConsole = (
-    route: PlaybackRoute = usePlaybackStore.getState().playbackRoute,
+    route: PlaybackRoute = readPlaybackRoute(),
     audioSrc: string | null = usePlaybackStore.getState().audioSrc,
 ): boolean => isNativePlayerAvailable()
     && route !== 'hifi'

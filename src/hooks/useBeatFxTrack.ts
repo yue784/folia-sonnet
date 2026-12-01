@@ -9,7 +9,7 @@ import { beginBeatFxTrack, getBeatFxHeard, setBeatFxEvents, setBeatFxIntensities
 import { loadBeatFxTrackBeats, loadBeatFxTrackDrums, loadBeatFxTrackEnvelopes, setWantedEnvelopeTrack } from '../services/beatFx/beatFxSource';
 import { getPlaybackAnalysisKey, getPlaybackAnalysisTarget } from '../services/playbackRecovery/representationRegistry';
 import { modelsPresent, subscribeModelAvailability } from '../services/analysis/modelAvailability';
-import { isNativeModelsAvailable, modelWillBeAvailable, STEM_MODEL, subscribeModelAvailability as subscribeNativeModels } from '../services/automix/nativeModels';
+import { separationWillBeAvailable, subscribeSeparationAvailability } from '../services/automix/nativeSeparation';
 import { drumHitsSettled, setWantedDrumTrack } from '../services/analysis/drumHits';
 import { setStemDrumsWanted } from '../services/analysis/stemRange';
 
@@ -78,8 +78,8 @@ export function useBeatFxTrack(): boolean {
      * 这里两个来源分开问，任一可用即可。
      */
     const nativeDrumModel = useSyncExternalStore(
-        subscribeNativeModels,
-        () => (isNativeModelsAvailable() ? modelWillBeAvailable(STEM_MODEL) : false),
+        subscribeSeparationAvailability,
+        separationWillBeAvailable,
         () => false,
     );
 

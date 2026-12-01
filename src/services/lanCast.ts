@@ -6,6 +6,7 @@
 import { isCapacitorAndroid } from '../platform/runtime';
 import { nativePluginIfAvailable } from '../platform/nativePlugins';
 import { useAudioSettingsStore } from '../stores/useAudioSettingsStore';
+import { readIsMuted } from './appSettings/audioSettingsRead';
 import { describeLanCastMedia, describeLanCastTrimming } from './lanCastMetadata';
 
 export type LanSpeaker = {
@@ -475,7 +476,7 @@ export const castTrackToSpeaker = async (
     // 切歌自动跟随会复用同一会话，保留最初的静音记录，别把状态一层层覆盖掉。
     activeSession = {
         speaker,
-        wasMuted: previous ? previous.wasMuted : useAudioSettingsStore.getState().isMuted,
+        wasMuted: previous ? previous.wasMuted : readIsMuted(),
         storedMuted: previous ? previous.storedMuted : readStoredMuted(),
     };
     notifyCasting();

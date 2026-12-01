@@ -3,7 +3,7 @@ import type { TranscodeFallbackRequest, TranscodeFallbackResult, TranscodeFallba
 import { getFileFromLocalSong } from '../localMusicService';
 import { getPlaybackSongKey, isLocalPlaybackSong, isNavidromePlaybackSong, resolveNavidromePlaybackCarrier } from '../../utils/appPlaybackGuards';
 import { buildLocalSourceRevision, buildNavidromeSourceRevision } from './sourceRevision';
-import { useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
+import { readMediaCacheLimitGb } from '../appSettings/audioSettingsRead';
 import { errorMessage } from '../../utils/errorText';
 
 // Resolves renderer-owned sources into the narrow, validated Electron transcode IPC contract.
@@ -93,7 +93,7 @@ export const startPlayableTranscode = (
                 requestId,
                 priority,
                 source,
-                limitBytes: useAudioSettingsStore.getState().mediaCacheLimitGb * 1024 * 1024 * 1024,
+                limitBytes: readMediaCacheLimitGb() * 1024 * 1024 * 1024,
             };
             return await bridge(request);
         } catch (error) {

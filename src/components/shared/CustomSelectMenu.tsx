@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 import { List, useListRef, type RowComponentProps } from 'react-window';
 import { useReducedMotionFor } from '../../hooks/useReducedMotionFor';
-import { Button } from '../ui';
+import { Button } from '../ui/Button';
 
 // CustomSelectMenu.tsx
 // Renders the viewport-anchored option menu used by CustomSelect.

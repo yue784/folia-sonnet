@@ -26,7 +26,7 @@ import {
     downloadWallpaperVideoFromUrl,
     openLyricsWallpaperPicker,
 } from '../../platform/foliaWallpaper';
-import { uploadMonetBackgroundImage } from '../../components/visualizer/backgrounds/monet/imageUpload';
+import { uploadMonetBackgroundImage } from '../monetBackgroundImageUpload';
 import { downloadNativeVideoLayerFile } from '../../platform/foliaNative';
 import type { BackgroundTarget } from '../../components/modal/settings/pages/integration/market/useBackgroundApplyTarget';
 

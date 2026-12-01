@@ -1,6 +1,6 @@
 import { getFromCache, removeFromCache, saveToCache } from './db';
 import { isBlob } from '../utils/blobGuards';
-import { useAudioSettingsStore } from '../stores/useAudioSettingsStore';
+import { readMediaCacheLimitGb } from './appSettings/audioSettingsRead';
 import {
     deleteNativeMediaCache,
     hasNativeMediaCache,
@@ -17,7 +17,7 @@ import {
  * no ceiling and reaches the main process unchanged.
  */
 export const cacheLimitBytes = () =>
-  useAudioSettingsStore.getState().mediaCacheLimitGb * 1024 * 1024 * 1024;
+  readMediaCacheLimitGb() * 1024 * 1024 * 1024;
 
 interface ElectronAudioCacheEntry {
   found: boolean;

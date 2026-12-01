@@ -1,7 +1,7 @@
 import i18n from '../../i18n/config';
 import { useVisualizerSettingsStore } from '../../stores/useVisualizerSettingsStore';
 import { selectDisplayLyrics, selectDisplaySong, usePlaybackStore } from '../../stores/usePlaybackStore';
-import { useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
+import { readLoopMode } from '../appSettings/audioSettingsRead';
 import { setStatusMessage } from '../../stores/useStatusMessageStore';
 import { omni } from '../onlineMusic/omni';
 import { requestStage } from '../aiStage';
@@ -616,7 +616,7 @@ const nextQueuedSong = (): unknown => {
     const lastIndex = queue.length - 1;
     if (index >= 0 && index < lastIndex) return queue[index + 1] ?? null;
     if (index < 0) return queue[0] ?? null;
-    const loopMode = useAudioSettingsStore.getState()?.loopMode;
+    const loopMode = readLoopMode();
     return loopMode === 'all' ? (queue[0] ?? null) : null;
 };
 

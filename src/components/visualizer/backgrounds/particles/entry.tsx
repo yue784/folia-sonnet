@@ -1,7 +1,10 @@
 import React from 'react';
 import { Waves } from 'lucide-react';
 import { DEFAULT_PARTICLES_BACKGROUND_TUNING } from '../../../../types';
-import ParticlesBackground from './ParticlesBackground';
+// 舞台按需加载：这个组件静态带着 three（粒子几何 + 轨道相机），
+// 而所有背景的 entry 都是首屏 eager 装进来的 —— 静态引它等于让首屏替没开这个背景的人付这份包体。
+// Suspense 放在本文件里：契约给的是 render() 返回节点，不是组件，边界跟着背景自己走最省事。
+const ParticlesBackground = React.lazy(() => import('./ParticlesBackground'));
 import ParticlesBackgroundSettingsCard from './ParticlesBackgroundSettingsCard';
 import ParticlesFormChip from './ParticlesFormChip';
 import { defineVisualizerBackground } from '../definition';
@@ -41,28 +44,30 @@ export default defineVisualizerBackground({
     render: ({ coverUrl, theme, audioBands, paused, config, seed }) => {
         const tuning = config?.particles?.tuning ?? DEFAULT_PARTICLES_BACKGROUND_TUNING;
         return (
-            <ParticlesBackground
-                coverUrl={coverUrl}
-                theme={theme}
-                audioBands={audioBands}
-                paused={paused}
-                /*
-                 * 「自动」在这里就解析成具体形态 —— 按 seed 挑（同一首歌总是同一个形态，
-                 * 换歌才换），和町景的场景「自动」一个做法。
-                 * 放在这里而不是组件里，是为了让组件只认具体的四种形态。
-                 */
-                form={resolveParticlesForm(tuning.form, seed ?? '')}
-                grid={tuning.grid}
-                intensity={tuning.intensity}
-                pointScale={tuning.pointScale}
-                tintStrength={tuning.tintStrength}
-                autoRipple={tuning.autoRipple}
-                /*
-                 * 3D 舞台：拖动转视角、双指缩放、双击回初始视角。
-                 * 相机和町景共用一套（backgrounds/orbitStage.ts）。
-                 */
-                orbit
-            />
+            <React.Suspense fallback={null}>
+                <ParticlesBackground
+                    coverUrl={coverUrl}
+                    theme={theme}
+                    audioBands={audioBands}
+                    paused={paused}
+                    /*
+                     * 「自动」在这里就解析成具体形态 —— 按 seed 挑（同一首歌总是同一个形态，
+                     * 换歌才换），和町景的场景「自动」一个做法。
+                     * 放在这里而不是组件里，是为了让组件只认具体的四种形态。
+                     */
+                    form={resolveParticlesForm(tuning.form, seed ?? '')}
+                    grid={tuning.grid}
+                    intensity={tuning.intensity}
+                    pointScale={tuning.pointScale}
+                    tintStrength={tuning.tintStrength}
+                    autoRipple={tuning.autoRipple}
+                    /*
+                     * 3D 舞台：拖动转视角、双指缩放、双击回初始视角。
+                     * 相机和町景共用一套（backgrounds/orbitStage.ts）。
+                     */
+                    orbit
+                />
+            </React.Suspense>
         );
     },
     renderSettingsPanel: ({ config, actions, t, onSliderPointerDown, onSliderCommit }) => (

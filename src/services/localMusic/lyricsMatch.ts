@@ -1,5 +1,5 @@
 import type { LocalSong, LyricData } from '../../types';
-import { useLyricSettingsStore } from '../../stores/useLyricSettingsStore';
+import { readLyricMatchPolicy } from '../appSettings/lyricSettingsRead';
 import { hasLocalSongCover } from '../../utils/localSongCover';
 import { autoMatchBestLyric } from '../../utils/lyrics/autoMatchBestLyric';
 import { buildLocalSongLyricMatchContext, shouldRefreshLocalSongLyricsFromMetadata } from '../../utils/lyrics/localSongMatchContext';
@@ -66,14 +66,14 @@ export async function matchLyrics(song: LocalSong): Promise<LyricData | null> {
             (song.hasLocalLyrics && song.localLyricsContent)
             || (song.hasEmbeddedLyrics && song.embeddedLyricsContent)
         );
-  const settingsLyricSettings = useLyricSettingsStore.getState();
-        const onlineFirst = settingsLyricSettings.localLyricsPriority === 'online';
+        const lyricPolicy = readLyricMatchPolicy();
+        const onlineFirst = lyricPolicy.localLyricsPriority === 'online';
 
         console.log(`[LocalMusic] Searching lyrics for: "${searchQuery}"`);
 
         // A selected GridView metadata identity is authoritative and must not be replaced by lyric fallback metadata.
         if (!hasLocalOrEmbeddedLyrics || onlineFirst) {
-            const shouldUseBestLyric = settingsLyricSettings.autoUseBestLyric;
+            const shouldUseBestLyric = lyricPolicy.autoUseBestLyric;
             if (shouldUseBestLyric || matchContext.metadataCandidate) {
                 const bestMatch = await autoMatchBestLyric(
                     matchContext.title,
@@ -82,7 +82,7 @@ export async function matchLyrics(song: LocalSong): Promise<LyricData | null> {
                     {
                         album: matchContext.album,
                         // 本地文件没有平台来源，跟不了「跟随播放平台」，直接落到「本地歌曲的歌词来源」。
-                        preferredSource: shouldUseBestLyric ? resolveLyricSourcePreference(settingsLyricSettings) : undefined,
+                        preferredSource: shouldUseBestLyric ? resolveLyricSourcePreference(lyricPolicy) : undefined,
                         metadataCandidate: matchContext.metadataCandidate,
                         exactMatchOnly: Boolean(matchContext.metadataCandidate && !shouldUseBestLyric),
                     },

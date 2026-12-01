@@ -29,7 +29,7 @@ import type { LibraryHomeCard, LibraryHomeListState } from '../../../core/home/h
 import { LxSquareToolbar } from '@/components/lxmusic/LxSquareToolbar';
 import { LxChartBoard } from '@/components/lxmusic/LxChartBoard';
 import { LxAlbumWall } from '@/components/lxmusic/LxAlbumWall';
-import { lxChartCollectionId } from '@/services/onlineMusic/lxmusic/lxmusicProvider';
+import { lxChartCollectionId } from '@/services/onlineMusic/lxmusic/lxCollectionIds';
 import { useLibraryHomeSources } from '../../../core/home/useLibraryHomeSources';
 import { useLibraryHomeOnline } from '../../../core/home/online/useLibraryHomeOnline';
 import { useLibraryHomeActions } from '../../../core/home/useLibraryHomeActions';

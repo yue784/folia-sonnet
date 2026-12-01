@@ -17,7 +17,12 @@ import type {
     ProviderPage,
 } from '../../../types/onlineMusic';
 import type { LyricData, SongResult, UnifiedSong } from '../../../types';
+import { LX_CHART_ID_PREFIX, LX_SAVED_ALBUM_PREFIX } from './lxCollectionIds';
 import { lxSourceStore } from './lxSourceStore';
+
+// 集合 id 的编码规则在 `lxCollectionIds`（界面拼卡片落点也要用，不该为了两个前缀把 provider 拖进去）。
+// 这里照旧导出，别处的既有 import 不用改。
+export { lxChartCollectionId, lxSavedAlbumCollectionId, LX_CHART_ID_PREFIX, LX_SAVED_ALBUM_PREFIX } from './lxCollectionIds';
 import { FOLIA_QUALITY_TO_LX, type LxPlatformKey } from './lxTypes';
 import { raceCandidates, type LxRaceTask } from './lxRace';
 import { proxyNativeRemoteAudioUrl } from '../../nativeRemoteAudio';
@@ -97,11 +102,6 @@ const makeId = (platform: LxPlatformKey, nativeId: string): MediaId => `${platfo
  * （工作台是另一套界面，一点像换了个软件）。集合 id 带 `lxchart:` 前缀，
  * 把榜单和普通歌单分开：曲目按各家的榜单接口取，而网易云的榜本身就是一张歌单。
  */
-export const LX_CHART_ID_PREFIX = 'lxchart:';
-
-export const lxChartCollectionId = (platform: string, chartId: string): string => (
-    `${LX_CHART_ID_PREFIX}${platform}:${chartId}`
-);
 
 const parseLxChartId = (id: MediaId | string): { platform: LxPublicPlatform; chartId: string } | null => {
     const raw = String(id ?? '');
@@ -183,11 +183,6 @@ const nativeKeyOfUnified = (song: UnifiedSong): string => {
  * 「专辑」页里那些只存到专辑名、没存到平台专辑 id 的收藏，自己凑成一张虚拟专辑。
  * 集合 id 编成 `平台:saved:<专辑名>`——平台那侧根本没有这张专辑页可跳，只能看本机收藏。
  */
-export const LX_SAVED_ALBUM_PREFIX = 'saved:';
-
-export const lxSavedAlbumCollectionId = (platform: string, albumName: string): string => (
-    `${platform}:${LX_SAVED_ALBUM_PREFIX}${encodeURIComponent(albumName)}`
-);
 
 /** 本机收藏（喜欢 + 自建歌单）里落在某张专辑下的歌，按 mediaId 去重。 */
 const collectSavedForAlbum = (platform: string, albumId: string): LxSavedSong[] => {

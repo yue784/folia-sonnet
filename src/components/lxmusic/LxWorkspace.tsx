@@ -4,7 +4,7 @@ import { ArrowLeft, Check, ChevronDown, Play, Plus, RefreshCw, Search, X } from 
 import type { UnifiedSong } from '../../types';
 import type { ProviderCollection } from '../../types/onlineMusic';
 import { useLxWorkspaceStore, type LxWorkspaceTab } from '../../stores/useLxWorkspaceStore';
-import { lxBrowse, lxmusicProvider } from '../../services/onlineMusic/lxmusic/lxmusicProvider';
+import { lxBrowse, lxSearchSongs } from '../../services/onlineMusic/lxmusic/lxWorkspaceApi';
 import { lxSourceStore } from '../../services/onlineMusic/lxmusic/lxSourceStore';
 import { getLxPreferences } from '../../services/onlineMusic/lxmusic/lxPreferences';
 import {
@@ -319,7 +319,7 @@ export const LxWorkspace: React.FC<LxWorkspaceProps> = ({ theme, isDaylight, onC
         const offset = append ? searchOffset : 0;
         try {
             // limit 是「每个平台各取多少」，所以一页最多 4 倍条数。
-            const page = await lxmusicProvider.search?.searchSongs?.(trimmed, SEARCH_PAGE_SIZE, offset);
+            const page = await lxSearchSongs(trimmed, SEARCH_PAGE_SIZE, offset);
             if (!page) {
                 setSearchError('搜索没有返回结果。');
                 return;

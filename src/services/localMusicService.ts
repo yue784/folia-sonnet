@@ -27,7 +27,7 @@ import { hasLocalCoverBinary } from './localCoverBinaryStore';
 import { hasLocalSongCover } from '../utils/localSongCover';
 import { createFoliaIgnoreMatcher, isIgnoredByFoliaMatchers, type FoliaIgnoreMatcher } from '../utils/foliaIgnore';
 import { getLocalLibraryAvailability } from './localLibraryAvailability';
-import { useLyricSettingsStore } from '../stores/useLyricSettingsStore';
+import { readLocalLyricFormatOrder, readLyricMatchPolicy } from './appSettings/lyricSettingsRead';
 import { getLocalLyricFilePriority, isSameLocalLyricFormatOrder, normalizeLocalLyricFormatOrder, type LocalLyricFileFormat } from '../utils/lyrics/localLyricFormatOrder';
 import { readLyricFile } from '../utils/lyrics/lyricFileDecoding';
 import { resolveLyricSourcePreference } from '../utils/lyrics/lyricSourcePreference';
@@ -1208,7 +1208,7 @@ async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expect
             dirHandle,
             existingRootSongs,
             previousSnapshot,
-            useLyricSettingsStore.getState().localLyricFormatOrder
+            readLocalLyricFormatOrder()
         );
         console.log(`[LocalMusic][Import] Traversed ${diffPlan.relevantFileCount} relevant files in ${formatImportDuration(performance.now() - traversalStartedAt)}.`);
 
@@ -1372,14 +1372,14 @@ export async function matchLyrics(song: LocalSong): Promise<LyricData | null> {
             (song.hasLocalLyrics && song.localLyricsContent)
             || (song.hasEmbeddedLyrics && song.embeddedLyricsContent)
         );
-  const settingsLyricSettings = useLyricSettingsStore.getState();
-        const onlineFirst = settingsLyricSettings.localLyricsPriority === 'online';
+        const lyricPolicy = readLyricMatchPolicy();
+        const onlineFirst = lyricPolicy.localLyricsPriority === 'online';
 
         console.log(`[LocalMusic] Searching lyrics for: "${searchQuery}"`);
 
         // A selected GridView metadata identity is authoritative and must not be replaced by lyric fallback metadata.
         if (!hasLocalOrEmbeddedLyrics || onlineFirst) {
-            const shouldUseBestLyric = settingsLyricSettings.autoUseBestLyric;
+            const shouldUseBestLyric = lyricPolicy.autoUseBestLyric;
             if (shouldUseBestLyric || matchContext.metadataCandidate) {
                 const bestMatch = await autoMatchBestLyric(
                     matchContext.title,
@@ -1388,7 +1388,7 @@ export async function matchLyrics(song: LocalSong): Promise<LyricData | null> {
                     {
                         album: matchContext.album,
                         // 「跟随播放平台来源」要先落成具体平台：本地歌没有 sourceRef，会退回本地歌词来源。
-                        preferredSource: shouldUseBestLyric ? resolveLyricSourcePreference(settingsLyricSettings) : undefined,
+                        preferredSource: shouldUseBestLyric ? resolveLyricSourcePreference(lyricPolicy) : undefined,
                         metadataCandidate: matchContext.metadataCandidate,
                         exactMatchOnly: Boolean(matchContext.metadataCandidate && !shouldUseBestLyric),
                     },

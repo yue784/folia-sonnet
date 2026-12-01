@@ -5,14 +5,17 @@
 // 初始名单是 2026-11-08 的现状（25 个文件）。标着“README 没写”的 5 个是现状里已经接着、README 接入点表还没写的，待补进 README。
 
 export const MOD_INTEGRATION_POINTS = [
-    'src/App.tsx',
     'src/bootstrap.tsx',
     'src/components/ProgressBar.tsx',
     'src/components/UnifiedPanel.tsx',
+    'src/components/app/AppSurface.tsx',
     'src/components/app/Home.tsx', // README 没写（待补）
+    'src/components/app/appWiring/useAppPlaybackActions.ts',
+    'src/components/app/appWiring/useAppThemeAndNavigation.ts',
     'src/components/app/home/FoliumHomePage.tsx',
     'src/components/app/home/foliumHomePageDismissal.ts', // README 没写（待补）
     'src/components/app/home/useFoliumHomeNavigation.ts',
+    'src/components/app/listeningArchive/openListeningArchive.ts',
     'src/components/app/playback/bridges/useElectronPlaybackBridge.ts',
     'src/components/command-palette/commands/playbackCommands.ts',
     'src/components/command-palette/globalShortcuts/useGlobalShortcuts.ts',
@@ -32,6 +35,8 @@ export const MOD_INTEGRATION_POINTS = [
     'src/components/visualizer/window/VisPlaygroundSettingsPanel.tsx',
     'src/dev/mockSong.ts', // README 没写（待补）
     'src/dev/mockLibrary.ts', // README 没写（待补）：与 mockSong 同一种开发用接入（播放服务 + 歌曲 DTO）
-    'src/hooks/useRemoteControlActions.ts', // README 没写（待补）
+    'src/entries/wallpaperSurface.tsx',
+    'src/hooks/useRemoteControlActions.ts',
+    'src/index.tsx',
     'src/services/remoteControlActions.ts',
 ];

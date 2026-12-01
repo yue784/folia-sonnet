@@ -12,10 +12,14 @@ Folium 模组系统在窗口里的一半：契约（`folium/contract.ts` 是 cli
 
 | 在哪 | 用的是什么 | 为什么 |
 | --- | --- | --- |
-| `src/App.tsx` | `useFoliumHostBridge`（`runtime/hostBridge.ts`） | 一直把应用正在显示的歌、歌词、主题推给主进程；main 入口的 `api.runtime.getPlaybackSnapshot()` 和视频导出读它 |
-| `src/App.tsx` | `useFoliumHostActions`（`runtime/hostActions.ts`） | 把应用自己的播放、点赞、提示等动作交给 `folium.playback` 和 `folium.ui` |
-| `src/App.tsx` | `FoliumStageLayerSlot`（`folium/registries/stageLayers.tsx`），`app.overlay` | 盖在整个应用上面的模组图层 |
+| `src/components/app/appWiring/useAppThemeAndNavigation.ts` | `useFoliumHostBridge`（`runtime/hostBridge.ts`） | 一直把应用正在显示的歌、歌词、主题推给主进程；main 入口的 `api.runtime.getPlaybackSnapshot()` 和视频导出读它 |
+| `src/components/app/appWiring/useAppPlaybackActions.ts` | `useFoliumHostActions`（`runtime/hostActions.ts`） | 把应用自己的播放、点赞、提示等动作交给 `folium.playback` 和 `folium.ui` |
+| `src/components/app/AppSurface.tsx` | `FoliumStageLayerSlot`（`folium/registries/stageLayers.tsx`），`app.overlay` | 盖在整个应用上面的模组图层 |
+| `src/components/app/appWiring/useAppThemeAndNavigation.ts` | `useFoliumAnimationIntensity`（`runtime/visualizer/hostAnimationIntensity.ts`） | 把应用当前主题接到 `folium.visualizer`：模组写 `setTheme` 落下来时记成「模组改的」，屏幕上的主题换到另一档时发 `visualizer.animationIntensityChanged`；用户自己改的也走同一条，只是归到用户 |
+| `src/components/app/listeningArchive/openListeningArchive.ts` | `commandsRegistry`、`runFoliumCommand`（`folium/registries/commands.ts`） | 设置页「听歌档案」那条入口：门后是随包模组登记的 `listening-archive:open` 命令，直接跑它而不另写一套导航；命令不在（模组没起来）时退回仓库自己的全屏页 |
 | `src/bootstrap.tsx` | `startFoliumForMainWindow`、`noteFoliumFirstScreenMounted`（`runtime/mainWindowStart.ts`） | 主窗口在第一屏之前启动模组的 client，最多等一段固定的时间：用户存下的模组歌词动画或背景，要等模组登记了才画得出来 |
+| `src/index.tsx` | `installAndroidModsBridge`（`android/androidModsBridge.ts`） | 安卓上把 Capacitor 的 `FoliaMods` 插件包成桌面端那份 `window.electron.mods`：`ipc.ts`、`clientLoader.ts`、模组面板与模组自己的 client 都只认这组方法，底下换一套它们不用知道。shim 不带 `platform`，所以「是不是桌面端」仍为假、「有没有 mods 能力」为真 |
+| `src/entries/wallpaperSurface.tsx` | `builtinModRuntimeInfos`（`builtin/builtinMods.ts`）、`reconcileFoliumClients`（`runtime/clientLoader.ts`）、`installFoliumFaultNotice`（`runtime/faultNotice.ts`） | 动态壁纸那层 WebView 的页面：只起随包内置模组（叠层没有主进程通道，用户装的模组在这层读不到），起不来就画宿主自己的样式，不白屏 |
 | `src/components/modal/settings/pages/ModsPage.tsx` | `ModManager`、`ModManagerClasses`（`manager/`） | 设置里的模组页 |
 | `src/components/command-palette/surfaces/modsSurface.ts` | 用到时才加载 `manager/ModsPanelTab.tsx` | 命令面板里打开的模组面板 |
 | `src/components/command-palette/globalShortcuts/useGlobalShortcuts.ts`、`src/components/modal/settings/pages/GlobalShortcutsGroup.tsx` | `useFoliumGlobalShortcutCommandIds`、`getFoliumGlobalShortcutCommandIds`、`useFoliumGlobalShortcutCommands`（`folium/registries/globalShortcutCommands.ts`） | 系统级全局快捷键里模组提供的命令（Folium 1.7 `globalShortcut`）：注册键的 hook 只注册此刻登记着的模组命令，设置页把它们列在播放命令后面，并说明绑着的模组命令为什么现在不起作用。按下时走命令面板里同一条命令（`commandPaletteSync.ts` 放进去的），所以执行不另接；去掉模组系统时这两处回到只有宿主播放命令 |

@@ -1,6 +1,6 @@
 import React from 'react';
 import { useVisualizerSettingsStore } from '../../stores/useVisualizerSettingsStore';
-import { isNativeModelsAvailable, modelWillBeAvailable, refreshModelAvailability, STEM_MODEL, subscribeModelAvailability } from '../../services/automix/nativeModels';
+import { refreshSeparationAvailability, separationAvailable, separationWillBeAvailable, subscribeSeparationAvailability } from '../../services/automix/nativeSeparation';
 import { modelsPresent as wgslModelsPresent, subscribeModelAvailability as subscribeWgslModels } from '../../services/analysis/modelAvailability';
 import { BEAT_EFFECT_STRENGTH_MAX, offeredBeatEffects, resolveBeatEffectPartStrength, resolveBeatEffectSetting, smartBeatActive, smartBeatMayAnalyse, type BeatEffectDef } from '../../services/beatFx/beatEffects';
 import { Button, Group, Row, type SettingsGroupDef } from '../modal/settings/kit';
@@ -47,8 +47,8 @@ const BeatEffectsGroup: React.FC<BeatEffectsGroupProps> = ({ t, effects, onSlide
      * 两边都取「能不能跑」，不是「有没有下过」，调用点只关心前者。
      */
     const nativeDrumsReady = React.useSyncExternalStore(
-        subscribeModelAvailability,
-        () => (isNativeModelsAvailable() ? modelWillBeAvailable(STEM_MODEL) : false),
+        subscribeSeparationAvailability,
+        separationWillBeAvailable,
         () => false,
     );
     const wgslDrumsReady = React.useSyncExternalStore(
@@ -56,11 +56,12 @@ const BeatEffectsGroup: React.FC<BeatEffectsGroupProps> = ({ t, effects, onSlide
         wgslModelsPresent,
         wgslModelsPresent,
     ).htdemucs_gpu;
-    const drumsPresent = isNativeModelsAvailable() ? nativeDrumsReady : wgslDrumsReady;
+    // 两条来源各自都已经把「平台不对就是 false」算进去了，这里只取并集，不再自己问一遍平台。
+    const drumsPresent = nativeDrumsReady || wgslDrumsReady;
 
     /* 进这一组时问一次原生：刚装好 / 别处刚准备好，这里要跟上。 */
     React.useEffect(() => {
-        if (isNativeModelsAvailable()) void refreshModelAvailability();
+        if (separationAvailable()) void refreshSeparationAvailability();
     }, []);
     const offered = offeredBeatEffects(effects);
     const active = smartBeatActive(smartBeat);

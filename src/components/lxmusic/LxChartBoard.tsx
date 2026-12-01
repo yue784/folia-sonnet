@@ -7,7 +7,7 @@ import {
     type LxPublicPlatform,
 } from '../../services/onlineMusic/lxmusic/lxPublicApi';
 import { useLxWorkspaceStore } from '../../stores/useLxWorkspaceStore';
-import { resolveCardRail } from '../../library/registry';
+import { resolveCardRail } from '../../library/core/suite/suiteCardRail.model';
 import type { LibraryCardRailItem } from '../../library/core/suite/suite.contract';
 import { LxPlatformPicker, type LxPlatformKey } from './LxPlatformPicker';
 

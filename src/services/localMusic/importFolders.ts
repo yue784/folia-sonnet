@@ -1,5 +1,5 @@
 import type { LocalSong } from '../../types';
-import { useLyricSettingsStore } from '../../stores/useLyricSettingsStore';
+import { readLocalLyricFormatOrder } from '../appSettings/lyricSettingsRead';
 import { deleteLocalSong as dbDeleteLocalSong, getDirHandles, getLocalLibrarySnapshot, getLocalSongs, saveLocalLibrarySnapshot, saveLocalSongs } from '../db';
 import { fetchOnlineCoversForImportedSongs } from '../localCoverAutoFetch';
 import type { PreparedLocalCoverBlob } from '../localCoverAssetService';
@@ -201,7 +201,7 @@ async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expect
             dirHandle,
             existingRootSongs,
             previousSnapshot,
-            useLyricSettingsStore.getState().localLyricFormatOrder
+            readLocalLyricFormatOrder()
         );
         console.log(`[LocalMusic][Import] Traversed ${diffPlan.relevantFileCount} relevant files in ${formatImportDuration(performance.now() - traversalStartedAt)}.`);
 

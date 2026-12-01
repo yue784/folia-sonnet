@@ -27,9 +27,10 @@ import { loadBalanceRecord } from './volumeBalance/balanceRecords';
 import { getNavidromeConfig, navidromeApi } from './navidromeService';
 import { onPlaybackRepresentationRegistered } from './playbackRecovery/representationRegistry';
 import { modeNeedsBeatGrid } from './automix/transitionStrategy';
-import { useLyricSettingsStore } from '../stores/useLyricSettingsStore';
-import { useAutomixSettingsStore } from '../stores/useAutomixSettingsStore';
+import { readLyricMatchPolicy } from './appSettings/lyricSettingsRead';
 import { useAudioSettingsStore } from '../stores/useAudioSettingsStore';
+import { readLoopMode } from './appSettings/audioSettingsRead';
+import { useAutomixSettingsStore } from '../stores/useAutomixSettingsStore';
 import { onlineFailureOf } from './onlineMusic/failure/onlineFailureCase';
 import { noteOnlineRequestCooldown, onlineRequestCooldown } from './onlineMusic/failure/onlineRequestCooldown';
 import { usePlaybackStore } from '../stores/usePlaybackStore';
@@ -71,9 +72,7 @@ const analyseForAutomix = (song: SongResult, audioUrl: string | null | undefined
    * 是 automix 自己的省电开关，不该顺手把这件事也关掉。不 await，不拖住预取队列。
    */
     queueSongAssetPrecompute(song);
-    const settingsAudioSettings = useAudioSettingsStore.getState();
     const settingsAutomixSettings = useAutomixSettingsStore.getState();
-    const settingsLyricSettings = useLyricSettingsStore.getState();
     // Nothing reads a profile while blending is switched off, and this is not a cheap thing to
     // produce for nobody: the whole file is read, decoded, and put through the beat model in the
     // inference process - per prefetched track, and a prefetch pass covers three of them. Blending
@@ -100,7 +99,7 @@ const analyseForAutomix = (song: SongResult, audioUrl: string | null | undefined
     void ensureTrackProfile({
         song,
         audioUrl: audioUrl === 'CACHED_IN_DB' ? null : audioUrl ?? null,
-        enableMediaCache: settingsAudioSettings.enableMediaCache,
+        enableMediaCache: useAudioSettingsStore.getState().enableMediaCache,
         wantGrid: settingsAutomixSettings.automixEnabled && modeNeedsBeatGrid(settingsAutomixSettings.transitionMode),
     });
 };
@@ -339,9 +338,9 @@ const prefetchSong = async (
     if (existing?.audioUrl && existing.audioUrl !== 'CACHED_IN_DB') {
         existing.audioUrl = toSafePlaybackUrl(existing.audioUrl) ?? null;
     }
-    const currentSettingsLyricSettings = useLyricSettingsStore.getState();
-    const lyricPreferenceMatches = !currentSettingsLyricSettings.autoUseBestLyric
-        || existing?.lyricPreferenceSource === currentSettingsLyricSettings.preferredAlternativeLyricSource;
+    const currentLyricPolicy = readLyricMatchPolicy();
+    const lyricPreferenceMatches = !currentLyricPolicy.autoUseBestLyric
+        || existing?.lyricPreferenceSource === currentLyricPolicy.preferredAlternativeLyricSource;
     if (existing && lyricPreferenceMatches && existing.audioUrl && isUrlValid(existing.audioUrlFetchedAt) && (existing.lyrics || existing.lyricRaw?.isPureMusic)) {
         console.log(`[Prefetch] Already cached: ${song.name}`);
         touchPrefetchCacheEntry(songKey, existing);
@@ -390,8 +389,8 @@ const prefetchSong = async (
                 // The same stamp the fetched path leaves below. Without it a track whose lyrics came
                 // from the cache can never satisfy the "already cached" test at the top of this
                 // function, so every prefetch pass re-enters the whole thing for it.
-                data.lyricPreferenceSource = currentSettingsLyricSettings.autoUseBestLyric
-                    ? resolveLyricSourcePreference(currentSettingsLyricSettings, song)
+                data.lyricPreferenceSource = currentLyricPolicy.autoUseBestLyric
+                    ? resolveLyricSourcePreference(currentLyricPolicy, song)
                     : null;
             } else if (!signal.aborted) {
                 const lyricResult = await omni.getLyrics(song, { userId });
@@ -416,12 +415,11 @@ const prefetchSong = async (
                 const onlineLyricsState = await loadOnlineLyricsState(song);
                 const resolvedLyrics = resolveOnlineLyrics(onlineLyricsState, parsedLyrics);
 
-                const settingsAudioSettings = useAudioSettingsStore.getState();
                 const settingsAutomixSettings = useAutomixSettingsStore.getState();
-                const settingsLyricSettings = useLyricSettingsStore.getState();
-                const autoUseBest = settingsLyricSettings.autoUseBestLyric;
+                const lyricPolicy = readLyricMatchPolicy();
+                const autoUseBest = lyricPolicy.autoUseBestLyric;
                 // 「跟随播放平台来源」在这里落地成一个真能发请求的平台：下游只认具体平台。
-                const preferredSource = resolveLyricSourcePreference(settingsLyricSettings, song);
+                const preferredSource = resolveLyricSourcePreference(lyricPolicy, song);
                 // A provider's own word-level timing is not searched for another source while it
                 // is also the preferred one (the matcher enforces this too; skipping the search
                 // here also avoids the requests). Any other preferred source is still asked.
@@ -429,7 +427,7 @@ const prefetchSong = async (
                     ownSource: getPlatformLyricSource(sourceRef.providerId)?.id,
                     prefersOwn: omni.prefersOwnWordByWordLyrics(song),
                     lyrics: parsedLyrics,
-                    keepOwn: settingsLyricSettings.keepProviderWordTiming,
+                    keepOwn: lyricPolicy.keepProviderWordTiming,
                 }, preferredSource);
                 const shouldAutoMatch = autoUseBest && !onlineLyricsState?.hasOnlineOverride && !keepsOwnWordTiming;
 
@@ -441,7 +439,7 @@ const prefetchSong = async (
                         const bestMatch = await autoMatchBestLyric(song.name, artistName, metadata.durationMs, {
                             album: metadata.album?.name,
                             preferredSource,
-                            keepOwnWordTiming: settingsLyricSettings.keepProviderWordTiming,
+                            keepOwnWordTiming: lyricPolicy.keepProviderWordTiming,
                             alternateArtist: () => omni.getAlternateArtistName(song),
                             searchAlias: () => omni.getLyricSearchAlias(song),
                             ...(ownLyricSource
@@ -653,7 +651,7 @@ export const prefetchNearbySongs = async (
     const nextSong = nextTransitionSong(
         queue,
         currentSong,
-        useAudioSettingsStore.getState().loopMode,
+        readLoopMode(),
         usePlaybackStore.getState().isFmMode,
     );
     analysisScopeSongs = nextSong ? [currentSong, nextSong] : [currentSong];

@@ -7,8 +7,8 @@ import {
 } from '../../services/onlineMusic/lxmusic/lxPublicApi';
 import { ensureLxLikedSongsHydrated, getLxLikedSongs, subscribeLxLikedSongs } from '../../services/onlineMusic/lxmusic/lxLikedSongs';
 import { getLxSavedPlaylists, subscribeLxSavedPlaylists, type LxSavedSong } from '../../services/onlineMusic/lxmusic/lxSavedPlaylists';
-import { lxSavedAlbumCollectionId } from '../../services/onlineMusic/lxmusic/lxmusicProvider';
-import { resolveCardRail } from '../../library/registry';
+import { lxSavedAlbumCollectionId } from '../../services/onlineMusic/lxmusic/lxCollectionIds';
+import { resolveCardRail } from '../../library/core/suite/suiteCardRail.model';
 import type { LibraryCardRailItem } from '../../library/core/suite/suite.contract';
 import { LxPlatformPicker, type LxPlatformKey } from './LxPlatformPicker';
 

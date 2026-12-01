@@ -1,5 +1,6 @@
 import React from 'react';
-import SonicBackground from './SonicBackground';
+// 舞台按需加载：地形是几万根柱子，静态引进来首屏就要带上 three（同 particles 那边的理由）。
+const SonicBackground = React.lazy(() => import('./SonicBackground'));
 import SonicBackgroundSettingsCard from './SonicBackgroundSettingsCard';
 import { DEFAULT_SONIC_BACKGROUND_TUNING } from '../../../../types';
 import { defineVisualizerBackground } from '../definition';
@@ -39,22 +40,24 @@ export default defineVisualizerBackground({
         const tuning = config?.sonic?.tuning ?? DEFAULT_SONIC_BACKGROUND_TUNING;
         return (
             <div className="absolute inset-0 z-0">
-                <SonicBackground
-                    theme={theme}
-                    audioBands={audioBands}
-                    // 暂停就冻结时间轴：地形起伏、漂浮方块、涟漪全是时间的函数。
-                    paused={paused}
-                    density={tuning.density}
-                    amplitude={tuning.amplitude}
-                    range={tuning.range}
-                    lower={tuning.lower}
-                    depth={tuning.depth}
-                    glow={tuning.glow}
-                    smoothness={tuning.smoothness}
-                    sharpness={tuning.sharpness}
-                    // 3D 舞台：和町景、粒子、星河、安魂共用同一套轨道相机。
-                    orbit
-                />
+                <React.Suspense fallback={null}>
+                    <SonicBackground
+                        theme={theme}
+                        audioBands={audioBands}
+                        // 暂停就冻结时间轴：地形起伏、漂浮方块、涟漪全是时间的函数。
+                        paused={paused}
+                        density={tuning.density}
+                        amplitude={tuning.amplitude}
+                        range={tuning.range}
+                        lower={tuning.lower}
+                        depth={tuning.depth}
+                        glow={tuning.glow}
+                        smoothness={tuning.smoothness}
+                        sharpness={tuning.sharpness}
+                        // 3D 舞台：和町景、粒子、星河、安魂共用同一套轨道相机。
+                        orbit
+                    />
+                </React.Suspense>
             </div>
         );
     },

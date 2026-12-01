@@ -2,6 +2,8 @@ import type { ProviderExternalPlaybackStatus } from '../../types/onlineMusic';
 import type { SongResult } from '../../types';
 import { PlayerState } from '../../types';
 import { usePlaybackStore, setAudioSrc, setDuration, setPlaybackRoute, setPlayerState } from '../../stores/usePlaybackStore';
+import { readPlaybackRoute } from '../playback/routeRead';
+import { readIsMuted, readLoopMode, readVolume } from '../appSettings/audioSettingsRead';
 import { getOnlineProviderIdForSong, getPlaybackSongKey } from '../../utils/appPlaybackGuards';
 import { createExternalClock } from './externalClock';
 import { setExternalRouteMedia } from '../hifi/hifiMediaShim';
@@ -117,7 +119,7 @@ const emit = (event: ExternalPlaybackEvent) => {
 };
 
 /** Whether the current playback route is the external player. */
-export const isExternalRoute = () => usePlaybackStore.getState().playbackRoute === 'external';
+export const isExternalRoute = () => readPlaybackRoute() === 'external';
 
 /**
  * Whether the player is sounding the song on screen: the route is the external one and the app
@@ -180,7 +182,7 @@ const refreshPreparedQueue = () => {
     const current = session;
     if (!current || !isExternalPlaybackReadyForPrefetch(current.song)) return;
     const state = usePlaybackStore.getState();
-    const next = externalQueueSuccessors(current.song, state.playQueue, useAudioSettingsStore.getState().loopMode, state.isFmMode, omni.canPlaySong);
+    const next = externalQueueSuccessors(current.song, state.playQueue, readLoopMode(), state.isFmMode, omni.canPlaySong);
     const key = JSON.stringify(next.map(getPlaybackSongKey));
     if (current.preparedQueueKey === key) return;
     current.preparedQueueKey = key;
@@ -224,7 +226,7 @@ const markPaused = (positionSec: number) => {
 };
 
 /** Single loop, Personal FM included as on the app's own decks: the track plays again rather than the queue moving on. */
-const loopsCurrentTrack = () => useAudioSettingsStore.getState().loopMode === 'one';
+const loopsCurrentTrack = () => readLoopMode() === 'one';
 
 // Single loop where the player did not go round by itself (it has no `setRepeatOne`, or the repeat
 // did not take): the track that ended is started again from its start in the same player, as
@@ -455,7 +457,8 @@ async function poll(): Promise<void> {
 
 /** The app's own volume as a linear level for the external player: muted is 0. */
 const settingsVolume = () => {
-    const { volume, isMuted } = useAudioSettingsStore.getState();
+    const volume = readVolume();
+    const isMuted = readIsMuted();
     return isMuted ? 0 : Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 1));
 };
 
@@ -497,7 +500,7 @@ export function setExternalPlaybackVolume(level = settingsVolume()): void {
 /** A slider drag: the level being dragged to, heard from the external player when it is the route. */
 export function previewExternalPlaybackVolume(volume: number): void {
     if (!isExternalRoute()) return;
-    setExternalPlaybackVolume(useAudioSettingsStore.getState().isMuted ? 0 : Math.min(1, Math.max(0, volume)));
+    setExternalPlaybackVolume(readIsMuted() ? 0 : Math.min(1, Math.max(0, volume)));
 }
 
 /**
@@ -513,7 +516,7 @@ export async function beginExternalPlayback(song: SongResult, startSec = 0): Pro
         // clock must not speak for the new song while it does. A song of another provider starts in
         // another player, which leaves the old one sounding: that one is stopped first.
         if (session && !playsInSamePlayer(session.song, song)) stopExternalPlayback('another player takes the song');
-    } else if (usePlaybackStore.getState().playbackRoute === 'hifi') {
+    } else if (readPlaybackRoute() === 'hifi') {
         // mpv must give the song up before the other player starts, or both sound at once.
         leaveHifiRoute('external player');
     }

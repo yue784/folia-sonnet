@@ -21,7 +21,7 @@ import { isCachedSongAudioDistrusted } from './playbackRecovery/mediaCacheGuard'
 import { toPlayableAudioUrl } from '../utils/appPlaybackHelpers';
 import { getOnlineProviderIdForSong } from '../utils/appPlaybackGuards';
 import { getProviderSongMetadata } from './onlineMusic/songMetadata';
-import { useLyricSettingsStore } from '../stores/useLyricSettingsStore';
+import { readLyricMatchPolicy } from './appSettings/lyricSettingsRead';
 import { useOnlineProviderAccountStore } from '../stores/useOnlineProviderAccountStore';
 import { saveLyricCacheSongMetadata } from './lyricExport/lyricCacheMetadata';
 import { errorFields } from '../utils/errorText';
@@ -214,7 +214,7 @@ export async function loadOnlineSongLyrics(
     const { isCurrent, onLyrics, onPureMusicChange, onStateChange, onAutoMatchStart, onAutoMatchError, onDone } = callbacks;
     const lyricCacheKey = getSongResourceCacheKey('lyric', song);
     const onlineLyricsState = await loadOnlineLyricsState(song);
-  const initialSettingsLyricSettings = useLyricSettingsStore.getState();
+    const initialLyricPolicy = readLyricMatchPolicy();
 
     if (!isCurrent()) return;
     onStateChange?.(onlineLyricsState);
@@ -228,15 +228,15 @@ export async function loadOnlineSongLyrics(
     // for another source when it is also the preferred one: the automatic pick would replace the
     // timing the song actually has. Any other preferred source is still asked (issue #1127).
     const keepsOwnWordByWord = (candidate: LyricData | null | undefined) => {
-        const lyricSettings = useLyricSettingsStore.getState();
+        const policy = readLyricMatchPolicy();
         return settlesOnOwnWordTiming({
             ownSource: getPlatformLyricSource(song.sourceRef?.kind === 'online' ? song.sourceRef.providerId : null)?.id,
             prefersOwn: omni.prefersOwnWordByWordLyrics(song),
             lyrics: candidate,
-            keepOwn: lyricSettings.keepProviderWordTiming,
-        }, resolveLyricSourcePreference(lyricSettings, song));
+            keepOwn: policy.keepProviderWordTiming,
+        }, resolveLyricSourcePreference(policy, song));
     };
-    if (preferredCachedLyrics && (hasAuthoritativeLyricsSelection || !initialSettingsLyricSettings.autoUseBestLyric)) {
+    if (preferredCachedLyrics && (hasAuthoritativeLyricsSelection || !initialLyricPolicy.autoUseBestLyric)) {
         const cachedText = preferredCachedLyrics.lines.map(line => line.fullText).join('\n');
         onPureMusicChange?.(resolveOnlineLyricsPureMusic(onlineLyricsState, cachedText));
         onLyrics(preferredCachedLyrics);
@@ -245,7 +245,7 @@ export async function loadOnlineSongLyrics(
     }
 
     if (prefetched?.lyricRaw?.isPureMusic && !prefetched.lyrics
-        && (hasAuthoritativeLyricsSelection || !initialSettingsLyricSettings.autoUseBestLyric)) {
+        && (hasAuthoritativeLyricsSelection || !initialLyricPolicy.autoUseBestLyric)) {
         onPureMusicChange?.(true);
         onLyrics(null);
         onDone();
@@ -256,8 +256,8 @@ export async function loadOnlineSongLyrics(
         const preferredPrefetchedLyrics = resolveOnlineLyrics(onlineLyricsState, prefetched.lyrics);
         const effectiveLyrics = preferredPrefetchedLyrics ?? prefetched.lyrics;
 
-  const settingsLyricSettings = useLyricSettingsStore.getState();
-        const shouldAutoMatch = settingsLyricSettings.autoUseBestLyric && !onlineLyricsState?.hasOnlineOverride
+    const lyricPolicy = readLyricMatchPolicy();
+        const shouldAutoMatch = lyricPolicy.autoUseBestLyric && !onlineLyricsState?.hasOnlineOverride
             && !keepsOwnWordByWord(effectiveLyrics);
 
         if (!shouldAutoMatch) {
@@ -302,8 +302,8 @@ export async function loadOnlineSongLyrics(
     let resolvedLyrics = resolveOnlineLyrics(onlineLyricsState, parsedLyrics);
     let finalState = onlineLyricsState;
 
-  const settingsLyricSettings = useLyricSettingsStore.getState();
-    const shouldAutoMatch = settingsLyricSettings.autoUseBestLyric && !onlineLyricsState?.hasOnlineOverride
+    const lyricPolicy = readLyricMatchPolicy();
+    const shouldAutoMatch = lyricPolicy.autoUseBestLyric && !onlineLyricsState?.hasOnlineOverride
         && !keepsOwnWordByWord(parsedLyrics);
 
     if (shouldAutoMatch) {
@@ -338,8 +338,8 @@ export async function loadOnlineSongLyrics(
             const ownLyricSource = getPlatformLyricSource(ownProviderId);
             const bestMatch = await autoMatchBestLyric(song.name, artistName, metadata.durationMs, {
                 album: metadata.album?.name,
-                preferredSource: resolveLyricSourcePreference(settingsLyricSettings, song),
-                keepOwnWordTiming: settingsLyricSettings.keepProviderWordTiming,
+                preferredSource: resolveLyricSourcePreference(lyricPolicy, song),
+                keepOwnWordTiming: lyricPolicy.keepProviderWordTiming,
                 alternateArtist: () => omni.getAlternateArtistName(song),
                 searchAlias: () => omni.getLyricSearchAlias(song),
                 providerCandidate: ownLyricSource

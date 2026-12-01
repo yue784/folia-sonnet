@@ -14,7 +14,7 @@ import {
     type CustomSelectOption,
 } from './CustomSelectMenu';
 import { useCustomSelectNavigation } from './useCustomSelectNavigation';
-import { Button } from '../ui';
+import { Button } from '../ui/Button';
 
 // CustomSelect.tsx
 // A custom dropdown select component designed to replace the browser's default select element.

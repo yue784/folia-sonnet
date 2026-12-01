@@ -25,7 +25,11 @@ import {
     analyzeMusicEnvelopesNativeFromUrl,
     cancelNativeSeparation,
     isNativeModelsAvailable,
+    modelWillBeAvailable,
+    refreshModelAvailability,
     separateDrumBandsNativeFromUrl,
+    STEM_MODEL,
+    subscribeModelAvailability,
     type NativeDrumBands,
     type NativeDrumStemBlock,
     type NativeMusicEnvelopes,
@@ -84,15 +88,23 @@ const once = <T>(
         return hit.promise;
     }
     const slot: Slot<T> = { promise: Promise.resolve(null), settled: false };
-    slot.promise = run().then((value) => {
-        if (value === null) {
+    slot.promise = run().then(
+        (value) => {
+            if (value === null) {
+                if (slots.get(key) === slot) slots.delete(key);
+                return null;
+            }
+            slot.settled = true;
+            trim(slots, key);
+            return value;
+        },
+        (error: unknown) => {
+            // 抛错同样要清表：留下一个已经 reject 的 promise，同 key 后面的调用会永久拿到同一个错误，
+            // 等于把一次偶发失败钉成了永久失败 —— 比 `null` 那条路更糟，因为 `null` 还能回退。
             if (slots.get(key) === slot) slots.delete(key);
-            return null;
-        }
-        slot.settled = true;
-        trim(slots, key);
-        return value;
-    });
+            throw error;
+        },
+    );
     slots.set(key, slot);
     trim(slots, key);
     return slot.promise;
@@ -100,6 +112,30 @@ const once = <T>(
 
 /** 原生推理这条路现在能不能走（安卓、插件在、权重在）。桌面与网页恒为 false。 */
 export const separationAvailable = (): boolean => isNativeModelsAvailable();
+
+/**
+ * 分离模型**等一下就绪**：现在还不能跑，但权重随包内置、装完就有。
+ *
+ * 界面拿它决定「先占个位、装好自己亮」还是「直接显示不可用」，所以它必然读同一个快照 ——
+ * 调用方不该知道那个快照是按模型名分的。
+ */
+export const separationWillBeAvailable = (): boolean => (
+    isNativeModelsAvailable() && modelWillBeAvailable(STEM_MODEL)
+);
+
+/** 分离可用性变化（装完、删掉、App 启动）。返回退订函数，可直接交给 `useSyncExternalStore`。 */
+export const subscribeSeparationAvailability = (listener: () => void): (() => void) => (
+    subscribeModelAvailability(listener)
+);
+
+/**
+ * 重新问一次原生「权重在不在」。
+ *
+ * 底层刷的是整份快照（鼓点模型与分离模型同一份），门面只承诺「这一问之后，分离的判断是最新的」。
+ */
+export const refreshSeparationAvailability = (): Promise<void> => (
+    refreshModelAvailability().then(() => undefined)
+);
 
 /**
  * 从**分离出的鼓轨**上分块取鼓点频带，一块一回调，由调用方驱动循环与取消。
