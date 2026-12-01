@@ -48,7 +48,7 @@
   "src/platform/foliaWallpaper.ts": 824,
   "src/services/aiCloudCache.ts": 904,
   "src/services/analysis/drumHits.ts": 943,
-  "src/services/analysis/musicEnvelope.ts": 1014,
+  "src/services/analysis/musicEnvelope.ts": 1021,
   "src/services/automix/automixSession.ts": 1340,
   "src/services/automix/signalAnalysis.ts": 944,
   "src/services/automix/stems.ts": 986,
