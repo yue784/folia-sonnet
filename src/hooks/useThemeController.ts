@@ -802,7 +802,7 @@ export function useThemeController({
             /*
              * 走 services/gemini 那一版，不是 aiText 那一版。
              *
-             * 两版同名：gemini 版经 requestStage 编排，先问云缓存、没有再生成、生成完回传
+             * 两版同名：gemini 版经 requestAiTheme 编排，先问云缓存、没有再生成、生成完回传
              * （services/aiStage.ts → withAiCloudCache）；aiText 版只有三条直连的路，
              * **完全不碰缓存**。上游合并把这里指到了 aiText，于是主题链路绕开云缓存：
              * 不拉、不推，命中提示也再没出现过 —— 那就是「云缓存失效」。

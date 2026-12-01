@@ -7,7 +7,7 @@ import {
     pullAiThemeFromCloud,
     pushAiThemeToCloud,
 } from '../services/aiThemeCloud';
-import { matchStage } from '../services/aiStage';
+import { matchAiTheme } from '../services/aiStage';
 import { applyAiThemeFromOutside, readCurrentAiTheme } from '../services/aiThemeApplyBridge';
 import { isPureMusicLyricText } from '../utils/lyrics/pureMusic';
 import { resolveSongPlatform } from '../utils/songPlatform';
@@ -22,7 +22,7 @@ import { usePlaybackStore } from '../stores/usePlaybackStore';
 //   · 没命中、而本机改过 → 把本机这一版贡献上去（云端那条是 upsert，再点是幂等的）；
 //   · 都没有 → 提示云端还没有。
 //
-// 匹配走的是**舞台那条链路**（services/aiStage.ts 的 matchStage），跟切歌自动生成主题、
+// 匹配走的是**舞台那条链路**（services/aiStage.ts 的 matchAiTheme），跟切歌自动生成主题、
 // 歌词动画导演用的是同一个键（歌词正文 + 设置）。以前这里查 kind='theme'（按歌名 + 歌手
 // 算键），跟主题真正存的地方不是一个键 —— 切歌时明明刚从云端匹配上主题，按下这颗却报
 // 「云端还没有这首的主题」，看上去就是缓存坏了。
@@ -86,7 +86,7 @@ export const useAiThemeCloudSync = (options: {
              * 先按舞台那条链路匹配一次 —— 与切歌自动生成主题、歌词动画导演同一个键，
              * 于是「刚才明明匹配上了」就一定还能匹配上。只匹配，不生成。
              */
-            const matched = await matchStage({
+            const matched = await matchAiTheme({
                 song: {
                     title: songTitle,
                     artist: currentSong.artists?.map((artist) => artist?.name).filter(Boolean).join('、') ?? '',
@@ -96,9 +96,8 @@ export const useAiThemeCloudSync = (options: {
                 songTitle,
                 isPureMusic,
                 platform: resolveSongPlatform(currentSong),
-                require: 'theme',
             });
-            if (matched?.theme && applyAiThemeFromOutside(matched.theme)) {
+            if (matched && applyAiThemeFromOutside(matched.theme)) {
                 setStatusMessage({ type: 'success', text: t('ui.aiThemeCloudPulled') });
                 return;
             }

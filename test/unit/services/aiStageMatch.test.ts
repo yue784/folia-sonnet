@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // （kind='stage'，键 = 歌词正文 + 设置）—— 两个键根本不是一回事。于是切歌时刚从云端
 // 匹配到主题，按下这颗却报「云端还没有这首的主题」，看着就是缓存坏了。
 //
-// matchStage 与主题生成共用 `buildStageContext`，键因此是同一个；它只问云端，
+// matchAiTheme 与主题生成共用 `buildStageContext`，键因此是同一个；它只问云端，
 // 没有就返回 null —— 没配 Key 的人按下去只是「没命中」，不会撞一次「AI 不可用」。
 
 const { handlers } = vi.hoisted(() => ({
@@ -37,7 +37,7 @@ vi.mock('@/services/aiCompletion', () => ({
   describeAiTarget: () => null,
 }));
 
-const { matchStage, requestStage } = await import('@/services/aiStage');
+const { matchAiTheme, requestAiTheme } = await import('@/services/aiStage');
 
 /* 只要够认出「这是一份主题」就行：配色完整性是 themeSanitizer 那一层的事。 */
 const dualTheme = {
@@ -97,7 +97,7 @@ beforeEach(async () => {
   handlers.cloudEnabled = true;
 });
 
-describe('matchStage', () => {
+describe('matchAiTheme', () => {
   it('命中就把主题交回来，并且一次都不去生成', async () => {
     handlers.fetch = async (url) => {
       if (url.includes('/ai-cache/resolve')) return candidatesFor(['小黄花']);
@@ -107,13 +107,13 @@ describe('matchStage', () => {
       return json({ hit: false }, false);
     };
 
-    const result = await matchStage({
+    const result = await matchAiTheme({
       ...baseRequest(lyricsOf.hit),
       /* 生成那一支一旦被走到就会炸 —— 它根本不该被走到。 */
       generate: async () => { throw new Error('同步按钮不生成'); },
     });
 
-    expect(result?.theme?.light.backgroundColor).toBe('#111111');
+    expect(result?.theme.light.backgroundColor).toBe('#111111');
     expect(result?.source).toBe('cloud');
   });
 
@@ -123,7 +123,7 @@ describe('matchStage', () => {
       url.includes('/ai-cache/resolve') ? json({ ok: true, candidates: [] }) : json({ hit: false }, false)
     );
 
-    const result = await matchStage({
+    const result = await matchAiTheme({
       ...baseRequest(lyricsOf.miss),
       generate: async () => { throw new Error('同步按钮不生成'); },
     });
@@ -144,7 +144,7 @@ describe('matchStage', () => {
       return json({ hit: false }, false);
     };
 
-    expect(await matchStage(baseRequest(lyricsOf.half))).toBeNull();
+    expect(await matchAiTheme(baseRequest(lyricsOf.half))).toBeNull();
   });
 
   it('云服务没开就直接不去问', async () => {
@@ -155,7 +155,7 @@ describe('matchStage', () => {
     };
     handlers.cloudEnabled = false;
 
-    expect(await matchStage(baseRequest(lyricsOf.hit))).toBeNull();
+    expect(await matchAiTheme(baseRequest(lyricsOf.hit))).toBeNull();
     expect(asked).toBe(0);
   });
 
@@ -169,7 +169,7 @@ describe('matchStage', () => {
     handlers.fetch = async (_url, init) => (
       init?.method === 'PUT' ? json({ ok: true, stored: true }) : json({ hit: false }, false)
     );
-    await requestStage({
+    await requestAiTheme({
       ...baseRequest(lyricsOf.sameKey),
       generate: async (ctx) => {
         generatedFingerprint = ctx.fingerprint;
@@ -192,7 +192,7 @@ describe('matchStage', () => {
       if (url.includes(REMOTE_KEY)) return await hit('stage', REMOTE_KEY, { theme: dualTheme });
       return json({ hit: false }, false);
     };
-    await matchStage(baseRequest(lyricsOf.sameKey));
+    await matchAiTheme(baseRequest(lyricsOf.sameKey));
 
     expect(matchedKey).toBe(generatedFingerprint);
   });

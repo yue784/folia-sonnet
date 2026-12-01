@@ -7,7 +7,7 @@ import { recordAiThemeAttempt, type AiThemeTrigger } from "../utils/aiThemeDiagn
 import { AI_NOT_CONFIGURED, isAiNotConfiguredError } from "./aiCompletion";
 import { isLocalAiThemeAvailable } from "./aiThemeClient";
 import { type AiCloudCacheSource } from "./aiCloudCache";
-import { requestStage, resolveStageLyricSource, type StageLyricLine } from "./aiStage";
+import { requestAiTheme, resolveStageLyricSource, type StageLyricLine } from "./aiStage";
 
 const getErrorMessage = (error: unknown) => {
   if (error instanceof Error) {
@@ -99,7 +99,8 @@ export const generateThemeFromLyrics = async (
      * 决策，所以自己给一个只产主题的实现，照样由同一个入口统一编排、统一上报。
      */
     if ((window as any).electron && typeof (window as any).electron.generateTheme === 'function') {
-      const stage = await requestStage({
+      /* 主进程那条路只会出主题，所以给它一个只产主题的 generate —— 域的入口不变。 */
+      const { theme, source } = await requestAiTheme({
         song: {
           title: options?.songTitle ?? '',
           artist: options?.artist ?? '',
@@ -109,17 +110,15 @@ export const generateThemeFromLyrics = async (
         isPureMusic: resolved.isPureMusic,
         songTitle: options?.songTitle,
         platform: options?.platform,
-        require: 'theme',
         /* 「重新生成」同样要跳过缓存，否则桌面端点下去拿回的还是云端那条旧答案。 */
         force: options?.force === true,
         generate: async () => ({
           theme: sanitizeDualTheme(await (window as any).electron.generateTheme(lyricsText, options)),
         }),
       });
-      if (!stage.theme) throw new Error('AI 没有返回可用的主题。');
       recorded = true;
       recordAiThemeAttempt({ provider, trigger, stage: 'request', ok: true, durationMs: Date.now() - startedAt });
-      return { theme: applyStoredAnimationIntensityToDualTheme(stage.theme), source: stage.source };
+      return { theme: applyStoredAnimationIntensityToDualTheme(theme), source };
     }
 
     /*
@@ -131,7 +130,7 @@ export const generateThemeFromLyrics = async (
      * 一次往返两份答案，另一半留给动画导演，切一首歌只烧一次调用。
      */
     if (isLocalAiThemeAvailable()) {
-      const stage = await requestStage({
+      const { theme, source } = await requestAiTheme({
         song: {
           title: options?.songTitle ?? '',
           artist: options?.artist ?? '',
@@ -141,19 +140,17 @@ export const generateThemeFromLyrics = async (
         isPureMusic: resolved.isPureMusic,
         songTitle: options?.songTitle,
         platform: options?.platform,
-        require: 'theme',
         force: options?.force === true,
       });
-      if (!stage.theme) throw new Error('AI 没有返回可用的主题。');
       recorded = true;
       recordAiThemeAttempt({
         provider,
         trigger,
-        stage: stage.source === 'ai' ? 'request' : 'cloud-cache',
+        stage: source === 'ai' ? 'request' : 'cloud-cache',
         ok: true,
         durationMs: Date.now() - startedAt,
       });
-      return { theme: applyStoredAnimationIntensityToDualTheme(stage.theme), source: stage.source };
+      return { theme: applyStoredAnimationIntensityToDualTheme(theme), source };
     }
 
     /*
@@ -168,7 +165,7 @@ export const generateThemeFromLyrics = async (
      * 地址也因此**延后**到 generate 里才算：缓存命中时压根不需要地址，
      * 早早解析反而让「没填地址」这种无关问题挡在缓存前面。
      */
-    const stage = await requestStage({
+    const { theme, source } = await requestAiTheme({
         song: {
             title: options?.songTitle ?? '',
             artist: options?.artist ?? '',
@@ -178,7 +175,6 @@ export const generateThemeFromLyrics = async (
         isPureMusic: resolved.isPureMusic,
         songTitle: options?.songTitle,
         platform: options?.platform,
-        require: 'theme',
         force: options?.force === true,
         generate: async () => {
             /*
@@ -225,12 +221,11 @@ export const generateThemeFromLyrics = async (
         },
     });
 
-    if (!stage.theme) throw new Error('AI 没有返回可用的主题。');
     recorded = true;
     recordAiThemeAttempt({
         provider,
         trigger,
-        stage: stage.source === 'ai' ? 'web-endpoint' : 'cloud-cache',
+        stage: source === 'ai' ? 'web-endpoint' : 'cloud-cache',
         ok: true,
         durationMs: Date.now() - startedAt,
     });
@@ -239,10 +234,9 @@ export const generateThemeFromLyrics = async (
      * 存已处理的、取时再处理一遍，强度会被叠乘，越用越偏。
      *
      * 部署端点是单用途的，只能出主题 —— 但仍写进同一条 stage 条目，不给同一段
-     * 歌词留两份缓存。缺的动画那半会被 require:'decision' 判成没命中，等有 Key
-     * 的那次生成再补上。
+     * 歌词留两份缓存。缺的动画那半会让导演那侧判成没命中，等有 Key 的那次生成再补上。
      */
-    return { theme: applyStoredAnimationIntensityToDualTheme(stage.theme), source: stage.source };
+    return { theme: applyStoredAnimationIntensityToDualTheme(theme), source };
   } catch (error) {
     if (!recorded) {
       recordAiThemeAttempt({

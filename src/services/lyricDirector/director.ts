@@ -4,7 +4,7 @@ import { selectDisplayLyrics, selectDisplaySong, usePlaybackStore } from '../../
 import { readLoopMode } from '../appSettings/audioSettingsRead';
 import { setStatusMessage } from '../../stores/useStatusMessageStore';
 import { omni } from '../onlineMusic/omni';
-import { requestStage } from '../aiStage';
+import { requestAiDecision } from '../aiStage';
 import type { AiCloudCacheSource } from '../aiCloudCache';
 import { isFoliaCloudCacheEnabled } from '../foliaCloud';
 import { getPrefetchedData } from '../prefetchService';
@@ -184,7 +184,7 @@ let aiKnown = false;
 /*
  * 「这台机器发不出去 AI 请求」已经确认过一次。
  *
- * 缓存命中的那次根本走不到生成，所以这个标记**不挡** requestStage —— 它只挡
+ * 缓存命中的那次根本走不到生成，所以这个标记**不挡** requestAiDecision —— 它只挡
  * 提示：自动切歌这条路没有调用方在等结果，弹出来的「失败」既没人请求也没法处理，
  * 每切一首歌来一遍。手动点「重新决策」的人不一样，他要的就是反馈 —— 那种情况由
  * 调用方拿 `unavailable` 自己弹。
@@ -417,7 +417,7 @@ const requestDecision = async (input: {
     const controller = new AbortController();
     inFlight.add(controller);
     try {
-        const { decision, source, reused } = await requestStage({
+        const { decision, source, reused } = await requestAiDecision({
             song: input.song,
             lines: input.lines,
             /* 没歌词就是纯音乐，和主题那条链路同一个判定 —— 指纹要对得上。 */
@@ -427,13 +427,10 @@ const requestDecision = async (input: {
             platform: input.song?.platform ?? '',
             hint: settings.userHint,
             blockedModes: settings.blockedModes,
-            currentMode: currentModeOf(useVisualizerSettingsStore.getState()),
             /* 关掉「按歌记住」= 每次都重新问一次模型，不复用云缓存里那份旧答案。 */
             force: input.force || !settings.rememberPerSong,
             signal: controller.signal,
-            require: 'decision',
         });
-        if (!decision) throw new Error('AI 没有返回可用的动画决策。');
         /* 只有真去问了模型才算「这台机器贡献过」。本地那一层跟云端命中一样，都是白拿。 */
         return { decision, source, contributed: source === 'ai' && reused !== true };
     } finally {
@@ -680,7 +677,7 @@ const prefetchNextSong = async (): Promise<void> => {
          * 纯音乐（没有歌词行）也要问：它的指纹是**歌名**，真播那一轮用的也是歌名，
          * 云缓存照样能命中。以前在这里直接 return，于是下一首是伴奏时永远现算一次。
          *
-         * 预先问一次：答案由 requestStage 自己推进云端缓存与进程内缓存，等这首歌真正
+         * 预先问一次：答案由 aiStage 内核自己推进云端缓存与进程内缓存，等这首歌真正
          * 开始播放时，导演链路按同一个指纹命中它，就不用再等一次模型了。
          * 本地不再落盘 —— 结果只有一份，存在云端。
          */

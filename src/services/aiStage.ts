@@ -34,15 +34,22 @@ import { readDirectorSettings, readRecentModes } from './lyricDirector/state';
 import { isFoliaCloudCacheEnabled } from './foliaCloud';
 import { AI_MEMORY_GUARDED } from './aiMemoryGate';
 import { setStatusMessage } from '../stores/useStatusMessageStore';
+import { useVisualizerSettingsStore } from '../stores/useVisualizerSettingsStore';
 import { md5 } from '../utils/md5';
 import { readBackgroundTheme } from './backgroundThemeBridge';
 
 // src/services/aiStage.ts
-// 一次 AI 调用，两份答案：视觉主题 + 歌词动画决策。
+// **一个内核，两个域**：视觉主题与歌词动画共用一次模型往返，但各有各的入口。
 //
-// 以前这两件事是分开问的 —— 主题一条请求、动画导演另一条，切一首歌烧两次模型调用，
-// 两次喂的都是同一段歌词。合并之后一次往返就把「这首歌长什么样、歌词怎么动」都定下来，
+// 这两件事当初是分开问的 —— 主题一条请求、动画导演另一条，切一首歌烧两次调用，
+// 两次喂的都是同一段歌词。合并之后一次往返把「这首歌长什么样、歌词怎么动」都定下来，
 // 云端也只留一条缓存（kind='stage'），拉一次两条链路都用。
+//
+// 但「共用一次往返」不该变成「共用一个接口」：调用方各有各的失败语义（主题失败就是
+// 没有画面，动画失败就该让样式留在原地），一个有 `theme?: / decision?:` 两半都可选的
+// 返回值，等于把「我要的那半到底有没有」推给每个调用方自己判。所以对外只暴露
+// `requestAiTheme` / `requestAiDecision` 两个入口：各自承诺「拿不到就抛」，域内不需要
+// 认识另一半的存在。`require` 那一层只活在 `runStage` 里，用来判断缓存与复用够不够用。
 //
 // 缓存里的东西**一律当不可信输入**：它从任何人都能推的服务器来，形状不对就跟没命中一样。
 
@@ -79,9 +86,22 @@ export interface StageParts {
     decision?: StageDecision;
 }
 
+/**
+ * 「要哪一半」——只在内核里用。
+ *
+ * `both` 是缓存命中判据：只有两半都在才算一份完整的答案。域的入口各自传自己那一个，
+ * 于是「模型只答出主题」这种半份输出不会把导演那条链路卡在「未命中」上反复重问。
+ */
 export type StageRequirement = 'theme' | 'decision' | 'both';
 
-export interface StageRequest {
+/**
+ * 两个域共用的输入。
+ *
+ * 没有 `require`：那是入口函数的立场，不是调用数据的一部分。也没有 `currentMode`：
+ * 它就是「用户此刻在用什么样式」，由内核统一从 store 读 —— 以前只有导演那条链路传它，
+ * 于是同一条指纹下先到的那次决定这次请求带不带它，prompt 与缓存答案都会随调用顺序变。
+ */
+export interface StageInput {
     song?: DirectorSongInfo | null;
     /**
      * 这首歌来自哪个音乐平台（netease / qq / kugou …）。本地歌曲没有，留空即可。
@@ -94,12 +114,10 @@ export interface StageRequest {
     songTitle?: string;
     hint?: string;
     blockedModes?: readonly string[];
-    currentMode?: string;
     /** 「重新判断」：缓存里的旧答案一律不看，直接生成。 */
     force?: boolean;
     /** 切歌时可以拿它掐掉还在飞的那次请求。 */
     signal?: AbortSignal;
-    require?: StageRequirement;
     /**
      * 答案从哪来。默认是「一次调用同时问主题与动画」；桌面版走 Electron 主进程时
      * 拿不到合并 prompt，由调用方自己给一个只产主题的实现。
@@ -292,7 +310,19 @@ export type StageContext = {
     generate?: (ctx: StageContext) => Promise<StageParts>;
 };
 
-const buildStageContext = (request: StageRequest): StageContext => {
+/**
+ * 用户此刻在用的样式。
+ *
+ * 导演需要它来「别选用户已经在看的那个」，主题用不到 —— 但两条链路必须喂出**同一份
+ * prompt**，否则同一个指纹下有两条不同的请求，答案取决于谁先到。以前只有导演传它，
+ * 主题那条路留空，于是这个问题一直藏着：主题先到就产出一份「不知道当前样式」的决策。
+ */
+const currentVisualizerMode = (): string => {
+    const mode = useVisualizerSettingsStore.getState()?.visualizerMode;
+    return typeof mode === 'string' && mode ? mode : 'classic';
+};
+
+const buildStageContext = (request: StageInput, requirement: StageRequirement): StageContext => {
     const settings = readDirectorSettings();
     const hint = request.hint ?? settings.userHint ?? '';
     const blockedModes = request.blockedModes ?? settings.blockedModes ?? [];
@@ -318,7 +348,7 @@ const buildStageContext = (request: StageRequest): StageContext => {
 
     return {
         fingerprint: fingerprintStage(lyricSource, policy),
-        requirement: request.require ?? 'both',
+        requirement,
         system: buildStageSystemPrompt(hint),
         prompt: buildStageSourcePrompt({
             snippet: lyricSource,
@@ -327,7 +357,7 @@ const buildStageContext = (request: StageRequest): StageContext => {
             song,
             lines,
             modes,
-            currentMode: request.currentMode ?? '',
+            currentMode: currentVisualizerMode(),
             hint,
             /*
              * 最近用过的样式由这里统一读，两条链路不再各自传 —— 提示词一模一样，
@@ -556,12 +586,12 @@ const resolveStage = async (ctx: StageContext): Promise<StageResult | null> => {
  *
  * 返回 `null` = 云端没有（或者那条缺了这次要的那一半）。
  */
-export const matchStage = async (request: StageRequest): Promise<StageResult | null> => {
+const matchStage = async (input: StageInput, requirement: StageRequirement): Promise<StageResult | null> => {
     if (!isFoliaCloudCacheEnabled()) return null;
     /* 「重新判断」就是要一份跟缓存里不一样的答案 —— 只问缓存的这条路无话可说。 */
-    if (request.force === true) return null;
+    if (input.force === true) return null;
 
-    const ctx = buildStageContext(request);
+    const ctx = buildStageContext(input, requirement);
     const pulled = await pullAiCloudCache(STAGE_CACHE_KIND, ctx.fingerprint, {
         songTitle: ctx.songTitle,
         /* 纯音乐那半的「歌词」其实是歌名，别拿它去判高亮词。 */
@@ -590,13 +620,16 @@ export const matchStage = async (request: StageRequest): Promise<StageResult | n
 };
 
 /**
- * 唯一该被功能代码调用的那个入口。
+ * 内核：走完「进程内最近结果 → 在飞的那一次 → 云端 → 生成」四层。
  *
- * `require` 决定「哪一半没有就算没命中」：主题链路只要主题，导演链路只要动画，于是只答出
- * 一半的模型输出（或早期版本推的半截缓存）不会把另一条链路卡住。
+ * **不对外**。它返回的 `StageResult` 两半都可选，正是「调用方还得自己判空」的来源 ——
+ * 对外只暴露下面四个域入口，各自把「我要的那半」变成类型上的必填项。
+ *
+ * `requirement` 决定复用够不够用：只答出主题的那份答案，主题域拿去就能用，导演域
+ * 会当作没命中继续往下走，两条链路因此不会互相陪跑。
  */
-export const requestStage = async (request: StageRequest): Promise<StageResult> => {
-    const ctx = buildStageContext(request);
+const runStage = async (input: StageInput, requirement: StageRequirement): Promise<StageResult> => {
+    const ctx = buildStageContext(input, requirement);
 
     /*
      * 「重新判断」要跳过**每一层**，不是只跳过进程内缓存。
@@ -605,7 +638,7 @@ export const requestStage = async (request: StageRequest): Promise<StageResult> 
      * 按钮是坏的。所以 force 时：不看最近结果、不蹭在飞的请求、不拉云端，
      * 直接生成，然后**覆盖**云端那条（写接口本来就是 upsert）。
      */
-    if (!request.force) {
+    if (!input.force) {
         const cached = readRecent(ctx.fingerprint);
         if (cached && hasRequired(cached.parts, ctx.requirement)) {
             return { ...cached.parts, source: cached.source, reused: true };
@@ -613,6 +646,7 @@ export const requestStage = async (request: StageRequest): Promise<StageResult> 
 
         const pending = inFlight.get(ctx.fingerprint);
         if (pending) {
+            /* 别人那次失败不等于我这次失败：拿到 null 就自己往下走，重新生成一遍。 */
             const shared = await pending.catch(() => null);
             if (shared && hasRequired(shared, ctx.requirement)) {
                 return { ...shared, source: shared.source, reused: true };
@@ -641,4 +675,61 @@ export const requestStage = async (request: StageRequest): Promise<StageResult> 
     } finally {
         inFlight.delete(ctx.fingerprint);
     }
+};
+
+// ------------------------------------------------------------------ 域入口
+//
+// 四个函数，两个域，两种动作（生成 / 只匹配）。对外只认这四张脸：
+//
+//   requestAiTheme     主题：拿不到就抛，调用方不需要知道动画那半是什么
+//   requestAiDecision  导演：同上，拿不到就抛 —— 失败只影响「这次没换样式」
+//   matchAiTheme       只问云端，不生成
+//   matchAiDecision    同上
+//
+// 域之间唯一的共享是内核里的那次往返与那条云端缓存；任何一个域失败都只靠自己重来，
+// 不会让另一个域跟着失败，也不会把另一域的结果抹掉。
+
+/** 主题域一次生成的结果。`theme` 必填 —— 拿不到就不返回。 */
+export interface ThemeOutcome {
+    theme: DualTheme;
+    source: AiCloudCacheSource;
+    /** 这一趟没调模型、也没上传（见 `StageResult.reused`）。 */
+    reused?: boolean;
+}
+
+/** 导演域一次生成的结果。`decision` 必填。 */
+export interface DecisionOutcome {
+    decision: StageDecision;
+    source: AiCloudCacheSource;
+    reused?: boolean;
+}
+
+/** 只要视觉主题。拿不到就抛 —— 主题与动画的失败语义完全不同，不该由同一个返回值表达。 */
+export const requestAiTheme = async (input: StageInput): Promise<ThemeOutcome> => {
+    const result = await runStage(input, 'theme');
+    if (!result.theme) throw new Error('AI 没有返回可用的主题。');
+    return result.reused
+        ? { theme: result.theme, source: result.source, reused: true }
+        : { theme: result.theme, source: result.source };
+};
+
+/** 只要歌词动画决策。拿不到就抛 —— 抛出去只意味着「这次样式不动」，与主题无关。 */
+export const requestAiDecision = async (input: StageInput): Promise<DecisionOutcome> => {
+    const result = await runStage(input, 'decision');
+    if (!result.decision) throw new Error('AI 没有返回可用的动画决策。');
+    return result.reused
+        ? { decision: result.decision, source: result.source, reused: true }
+        : { decision: result.decision, source: result.source };
+};
+
+/** 只匹配主题，不生成。`null` = 云端没有这一半。 */
+export const matchAiTheme = async (input: StageInput): Promise<ThemeOutcome | null> => {
+    const stage = await matchStage(input, 'theme');
+    return stage?.theme ? { theme: stage.theme, source: stage.source } : null;
+};
+
+/** 只匹配动画决策，不生成。 */
+export const matchAiDecision = async (input: StageInput): Promise<DecisionOutcome | null> => {
+    const stage = await matchStage(input, 'decision');
+    return stage?.decision ? { decision: stage.decision, source: stage.source } : null;
 };
